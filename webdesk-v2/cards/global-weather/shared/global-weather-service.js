@@ -43,7 +43,9 @@ function unwrapLon(v,reference){let n=wrapLon(v),r=wrapLon(reference);while(n-r>
 function coverageContains(coverage,bounds){
   if(!coverage||!bounds||![coverage.west,coverage.east,coverage.south,coverage.north,bounds.west,bounds.east,bounds.south,bounds.north].every(Number.isFinite))return false;
   if(Number(bounds.south)<Number(coverage.south)+.01||Number(bounds.north)>Number(coverage.north)-.01)return false;
-  const cw=Number(coverage.west),ce=unwrapLon(coverage.east,cw),center=(cw+ce)/2,bw=unwrapLon(bounds.west,center),be=unwrapLon(bounds.east,center),lo=Math.min(bw,be),hi=Math.max(bw,be),clo=Math.min(cw,ce),chi=Math.max(cw,ce);
+  const cw=Number(coverage.west),coverageSpan=Math.abs(Number(coverage.east)-cw);
+  if(coverageSpan>=359.99)return true;
+  const ce=unwrapLon(coverage.east,cw),center=(cw+ce)/2,bw=unwrapLon(bounds.west,center),be=unwrapLon(bounds.east,center),lo=Math.min(bw,be),hi=Math.max(bw,be),clo=Math.min(cw,ce),chi=Math.max(cw,ce);
   return lo>=clo+.01&&hi<=chi-.01;
 }
 function reusableGrid(bounds,quality,now){
@@ -52,13 +54,13 @@ function reusableGrid(bounds,quality,now){
   for(const entry of GRID_CACHE.values()){
     const data=entry?.data;
     if(!data||data.quality!==quality||now-entry.at>=GRID_TTL||!coverageContains(data.coverage,bounds))continue;
-    const c=data.coverage,lon=Math.abs(unwrapLon(c.east,c.west)-Number(c.west)),area=lon*Math.abs(Number(c.north)-Number(c.south));
+    const c=data.coverage,coverageSpan=Math.abs(Number(c.east)-Number(c.west)),lon=coverageSpan>=359.99?360:Math.abs(unwrapLon(c.east,c.west)-Number(c.west)),area=lon*Math.abs(Number(c.north)-Number(c.south));
     if(area<bestArea){best=data;bestArea=area}
   }
   return best;
 }
 function gridDensity({zoom=4,lonSpan=20,latSpan=12,quality='full'}={}){if(quality==='preview')return{nx:8,ny:6};const z=Number(zoom)||4,area=Math.max(1,Number(lonSpan)*Number(latSpan));if(lonSpan>=150||latSpan>=100)return{nx:20,ny:14};if(z>=7||area<90)return{nx:20,ny:16};if(z>=5||area<600)return{nx:18,ny:14};return{nx:16,ny:12}}
-function gridSpec({lat,lon,zoom=4,bounds,quality='full'}={}){let lonSpan=Math.max(2.2,Math.min(90,(360/Math.pow(2,Math.max(1.6,Number(zoom)||4)))*1.45)),latSpan=Math.max(1.6,Math.min(50,lonSpan*.62));if(bounds&&[bounds.west,bounds.east,bounds.south,bounds.north].every(Number.isFinite)){let west=Number(bounds.west),east=Number(bounds.east);if(east<west)east+=360*Math.ceil((west-east)/360);const rawLon=Math.max(0,Math.min(360,east-west)),rawLat=Math.abs(Number(bounds.north)-Number(bounds.south));if(rawLon>.2)lonSpan=Math.max(2.2,Math.min(360,rawLon*1.34));if(rawLat>.2)latSpan=Math.max(1.6,Math.min(168,rawLat*1.34))}const{nx,ny}=gridDensity({zoom,lonSpan,latSpan,quality}),cLat=Number(lat),cLon=Number(lon),points=[];for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const px=cLon-lonSpan/2+lonSpan*(x/(nx-1)),py=Math.max(-84,Math.min(84,cLat-latSpan/2+latSpan*(y/(ny-1))));points.push({lat:Number(py.toFixed(4)),lon:Number(wrapLon(px).toFixed(4))})}return{nx,ny,points,lonSpan,latSpan,quality,coverage:{west:wrapLon(cLon-lonSpan/2),east:wrapLon(cLon+lonSpan/2),south:Math.max(-84,cLat-latSpan/2),north:Math.min(84,cLat+latSpan/2)}}}
+function gridSpec({lat,lon,zoom=4,bounds,quality='full'}={}){let lonSpan=Math.max(2.2,Math.min(90,(360/Math.pow(2,Math.max(1.6,Number(zoom)||4)))*1.45)),latSpan=Math.max(1.6,Math.min(50,lonSpan*.62));if(bounds&&[bounds.west,bounds.east,bounds.south,bounds.north].every(Number.isFinite)){let west=Number(bounds.west),east=Number(bounds.east);if(east<west)east+=360*Math.ceil((west-east)/360);const rawLon=Math.max(0,Math.min(360,east-west)),rawLat=Math.abs(Number(bounds.north)-Number(bounds.south));if(rawLon>.2)lonSpan=Math.max(2.2,Math.min(360,rawLon*1.34));if(rawLat>.2)latSpan=Math.max(1.6,Math.min(168,rawLat*1.34))}const{nx,ny}=gridDensity({zoom,lonSpan,latSpan,quality}),cLat=Number(lat),cLon=Number(lon),points=[];for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const px=cLon-lonSpan/2+lonSpan*(x/(nx-1)),py=Math.max(-84,Math.min(84,cLat-latSpan/2+latSpan*(y/(ny-1))));points.push({lat:Number(py.toFixed(4)),lon:Number(wrapLon(px).toFixed(4))})}return{nx,ny,points,lonSpan,latSpan,quality,coverage:{west:wrapLon(cLon-lonSpan/2),east:wrapLon(cLon-lonSpan/2)+lonSpan,south:Math.max(-84,cLat-latSpan/2),north:Math.min(84,cLat+latSpan/2)}}}
 function gridKey({lat,lon,zoom=4,bounds,quality='full'}={}){const s=gridSpec({lat,lon,zoom,bounds,quality});return`${quality}|${Math.round(Number(zoom)||4)}|${Math.round(Number(lat)*2)/2}|${Math.round(Number(lon)*2)/2}|${s.nx}x${s.ny}|${Math.round(s.lonSpan)}x${Math.round(s.latSpan)}`}
 function chunks(items,size){const out=[];for(let i=0;i<items.length;i+=size)out.push(items.slice(i,i+size));return out}
 async function fetchGridBatch(points,signal,allowSplit=true){
