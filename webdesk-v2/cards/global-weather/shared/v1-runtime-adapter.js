@@ -10,9 +10,10 @@ export function mountV1Runtime({host, url, signal, timeout = 15000}) {
   const frame = document.createElement('iframe');
   frame.title = 'Global Weather V1 runtime';
   frame.style.cssText = 'display:block;width:100%;height:100%;border:0';
-  let timer, settled = false, resolveReady, rejectReady;
+  let timer, settled = false, usable = false, resolveReady, rejectReady;
   const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
   const cleanup = () => {
+    usable = false;
     clearTimeout(timer);
     window.removeEventListener('message', onMessage);
     signal?.removeEventListener('abort', cleanup);
@@ -31,12 +32,13 @@ export function mountV1Runtime({host, url, signal, timeout = 15000}) {
     if (event.data?.type === 'webdesk-weather-v1:error') fail(new Error(String(event.data.message || 'V1 initialization failed')));
     if (event.data?.type === 'webdesk-weather-v1:ready' && !settled) {
       settled = true;
+      usable = true;
       clearTimeout(timer);
       resolveReady(handle);
     }
   };
   const handle = {ready, destroy: cleanup, post(message) {
-    if (active !== handle || !settled || !frame.contentWindow) throw new Error('V1 runtime unavailable');
+    if (active !== handle || !usable || !frame.contentWindow) throw new Error('V1 runtime unavailable');
     frame.contentWindow.postMessage(message, target.origin);
   }};
   active = handle;
