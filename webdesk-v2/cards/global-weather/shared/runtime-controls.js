@@ -1,0 +1,181 @@
+import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
+import {attachForecastTime} from './forecast-time.js';
+
+const platform = new URLSearchParams(location.search).get('platform');
+const layout = ['mobile','tablet'].includes(platform) ? platform : 'desktop';
+const desktop = layout === 'desktop';
+const style = document.createElement('link');
+style.rel = 'stylesheet';
+style.href = new URL('../' + layout + '/app.css', import.meta.url);
+document.head.append(style);
+const ui = document.querySelector('#weather-ui');
+const cls = (wide, compact) => desktop ? 'gw-' + wide : 'gw-' + layout + '-' + compact;
+const baseLabels = {street:'街道',bright:'明亮',terrain:'地形',weather:'氣象',dark:'深色',sat:'衛星底圖'};
+const buttons = (attribute, options) => options.map(([key,label]) =>
+  `<button type="button" data-${attribute}="${key}">${label}</button>`).join('');
+const timeBar = `<nav class="${cls('time-dock','timeline')}" aria-label="時間軸">
+  <button type="button" data-play aria-label="播放">▶</button>
+  ${buttons('time',TIMELINE_HOURS.map(h => [h,timelineLabel(h)]))}
+  <input data-frame type="range" min="0" max="0" value="0" hidden aria-label="實況影像時間">
+  <output data-frame-time hidden></output></nav>`;
+const bases = `<nav class="${cls('base-dock','bases')}">${buttons('base',Object.entries(baseLabels))}
+  <button type="button" data-storm aria-pressed="false">颱風</button></nav>`;
+ui.className = 'gw-app gw-' + layout + '-app';
+ui.innerHTML = `<button type="button" class="${cls('top-glass','title')}" data-toggle aria-expanded="false">
+  <strong>全球天氣</strong><span>氣象地圖</span><b>⌄</b></button>
+  <div data-controls class="${desktop ? 'gw-controls' : ''}" hidden>
+    <nav class="${cls('layer-dock','layers')}" aria-label="氣象圖層">${buttons('layer',layers.map(l => [l.id,l.label]))}</nav>
+    ${desktop ? bases : timeBar + '<div class="gw-' + layout + (layout === 'tablet' ? '-bottom' : '-sheet') + '">' + bases + '<small data-source></small></div>'}
+  </div>${desktop ? timeBar + '<small class="gw-source" data-source></small>' : ''}
+  <div class="${cls('readout','readout')}" data-readout role="status">正在啟動氣象地圖…</div>`;
+const $ = selector => ui.querySelector(selector);
+const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+function press(button, on) {
+  button.classList.toggle('on',on);
+  button.setAttribute('aria-pressed',String(on));
+}
+$('[data-toggle]').onclick = event => {
+  const controls = $('[data-controls]');
+  controls.hidden = !controls.hidden;
+  event.currentTarget.setAttribute('aria-expanded',String(!controls.hidden));
+  setText(event.currentTarget.querySelector('b'),controls.hidden ? '⌄' : '⌃');
+};
+function notify(type, message) {
+  if (parent !== window) parent.postMessage({type:'webdesk-weather-v1:' + type,message},location.origin);
+}
+function connect(root) {
+  const map = root.__tpMap;
+  const hub = window.WebDeskTyphoonWeatherHub;
+  const setHour = attachForecastTime(root,hub);
+  const native = selector => root.querySelector(selector);
+  let mode = 'temp', hour = 0, generation = 0, playTimer = 0, field = null;
+  let lastError = '', loading = true, visibleTiles = false, lastFrameTime = '';
+  const live = () => mode === 'radar' || mode === 'cloud';
+  const modeId = () => mode === 'rain' ? 'precip' : mode;
+  const label = () => layers.find(l => l.id === mode);
+  const frame = $('[data-frame]');
+  const play = $('[data-play]');
+  const fieldNames = {temp:'temperature_2m',rain:'precipitation',humidity:'relative_humidity_2m',
+    wind:'wind_speed_10m',gust:'wind_gusts_10m',pressure:'pressure_msl'};
+  function paint() {
+    const image = live();
+    const range = native('[data-zoom21-range]');
+    const nativeTime = native('[data-zoom21-time]')?.textContent;
+    if (nativeTime && nativeTime !== '--:--') lastFrameTime = nativeTime;
+    const time = lastFrameTime || '—';
+    const timeline = native('.tp-zoom21-timeline.show');
+    let reading = '';
+    if (image) {
+      frame.hidden = false;
+      frame.disabled = !timeline || !visibleTiles;
+      frame.max = range?.max || '0';
+      frame.value = range?.value || '0';
+      const stamp = $('[data-frame-time]');
+      stamp.hidden = false;
+      setText(stamp, visibleTiles ? time : '—');
+      reading = visibleTiles ? time : lastError || '載入影像中…';
+    } else {
+      frame.hidden = true;
+      $('[data-frame-time]').hidden = true;
+      const center = map.getCenter();
+      const value = field && hub.sample(field,center.lat,center.lng,fieldNames[mode]);
+      reading = lastError || (field && Number.isFinite(value)
+        ? Number(value.toFixed(1)) + ' ' + label().unit + ' · ' + timelineLabel(hour) : '讀取預報中…');
+    }
+    const playing = image ? timeline && native('[data-zoom21-play]')?.textContent === 'Ⅱ' : !!playTimer;
+    setText(play,playing ? 'Ⅱ' : '▶');
+    play.setAttribute('aria-label',playing ? '暫停' : '播放');
+    play.disabled = image && frame.disabled;
+    setText($('[data-readout]'),label().label + ' · ' + reading);
+    const provider = image ? (mode === 'radar' ? 'RainViewer' : 'JMA Himawari') : field?.providerDetail || '';
+    setText($('[data-source]'),[provider,root.dataset.ofmProvider || 'Leaflet'].filter(Boolean).join(' · '));
+    ui.querySelectorAll('[data-base]').forEach(b => press(b,b.dataset.base === root.dataset.zeBaseMode));
+  }
+  function stop() { clearInterval(playTimer); playTimer = 0; }
+  function choose(next, offset) {
+    const wasLive = live();
+    mode = next;
+    hour = live() ? 0 : offset;
+    setHour(hour);
+    lastFrameTime = ''; field = null; visibleTiles = false; lastError = ''; loading = true;
+    const seq = ++generation;
+    ui.querySelectorAll('[data-layer]').forEach(b => press(b,b.dataset.layer === mode));
+    ui.querySelectorAll('[data-time]').forEach(b => {
+      b.hidden = live(); press(b,Number(b.dataset.time) === hour);
+    });
+    // Remove the previous product immediately so its pixels cannot be attributed to the new one.
+    if (root.__v11Overlay) { map.removeLayer(root.__v11Overlay); root.__v11Overlay = null; }
+    if (wasLive || live()) {
+      root.querySelectorAll('.tp-zoom21-timeline').forEach(el => el.classList.remove('show'));
+    }
+    const controller = native('.tp-weather-p0-global');
+    root.dispatchEvent(new CustomEvent('typhoon-weather-controller-mode',
+      {bubbles:true,detail:{mode:modeId(),button:controller}}));
+    paint();
+    setTimeout(() => {
+      if (seq === generation && loading) { lastError = '資料暫未取得，可再選此圖層重試'; paint(); }
+    },18000);
+  }
+  root.addEventListener('typhoon-weather-layer-ready',event => {
+    const {grid,mode:selected} = event.detail;
+    if (selected !== modeId() || (grid.forecastHour || 0) !== hour) return;
+    field = grid; loading = false; lastError = '';
+    root.__tpSharedWeatherGrid = grid;
+    root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
+    paint();
+  });
+  map.on('layeradd',({layer}) => {
+    const pane = layer.options?.pane;
+    if (!['tpZoom21RadarPane','tpZoom21SatPane'].includes(pane)) return;
+    const product = pane === 'tpZoom21RadarPane' ? 'radar' : 'cloud';
+    layer.on('tileload',() => { if (mode === product) {
+      visibleTiles = true; loading = false; lastError = '';
+    }});
+    layer.on('tileerror',() => { if (mode === product && !visibleTiles) lastError = '影像圖磚暫未取得'; });
+  });
+  ui.addEventListener('click',event => {
+    const b = event.target.closest('button');
+    if (!b) return;
+    if (b.dataset.layer) { stop(); choose(b.dataset.layer,live() ? 0 : hour); }
+    else if (b.hasAttribute('data-time')) { stop(); choose(mode,Number(b.dataset.time)); }
+    else if (b === play) {
+      if (live()) native('[data-zoom21-play]')?.click();
+      else if (playTimer) stop();
+      else playTimer = setInterval(() => {
+        if (!document.hidden && !loading) choose(mode,TIMELINE_HOURS[(TIMELINE_HOURS.indexOf(hour)+1)%TIMELINE_HOURS.length]);
+      },1600);
+      paint();
+    } else if (b.dataset.base) {
+      if (!window.WebDeskTyphoonProviderFailover?.useEmbeddedFallback(root,b.dataset.base))
+        native('[data-ze-base="' + b.dataset.base + '"]')?.click();
+      paint();
+    }
+    else if (b.hasAttribute('data-storm')) {
+      const on = document.querySelector('#weather').classList.toggle('show-storms');
+      if (root.__tpStormLayer) {
+        if (on) root.__tpStormLayer.addTo(map); else map.removeLayer(root.__tpStormLayer);
+      }
+      press(b,on);
+    }
+  });
+  frame.oninput = () => {
+    const range = native('[data-zoom21-range]');
+    if (live() && range) { range.value = frame.value; range.dispatchEvent(new Event('input',{bubbles:true})); }
+  };
+  if (root.__tpStormLayer) map.removeLayer(root.__tpStormLayer);
+  choose(mode,0);
+  map.on('moveend',paint);
+  setInterval(() => { if (!document.hidden) paint(); },500);
+}
+const deadline = Date.now() + 55000;
+function start() {
+  const root = document.querySelector('[data-typhoon-root]');
+  if (window.WebDeskGlobalWeatherLazy?.loaded && root?.__tpMap &&
+      window.WebDeskTyphoonWeatherHub && window.WebDeskTyphoonZoomMotion &&
+      root.querySelector('.tp-weather-p0-global') && root.querySelector('[data-ze-base]')) {
+    try { connect(root); notify('ready'); }
+    catch (error) { notify('error',error.message); }
+  } else if (Date.now() < deadline) setTimeout(start,100);
+  else notify('error','氣象核心或 Leaflet 載入逾時');
+}
+start();

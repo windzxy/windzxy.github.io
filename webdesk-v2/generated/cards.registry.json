@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T13:56:50.294Z",
+  "generatedAt": "2026-12-04T00:25:57.325Z",
   "cards": [
     {
       "id": "weather",
@@ -154,7 +154,7 @@
     },
     {
       "id": "global-weather",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "schemaVersion": 1,
       "name": {
         "zh-CN": "全球天气",
@@ -284,19 +284,19 @@
         "desktop": {
           "card": "./desktop/card.js",
           "cardStyle": "./desktop/card.css",
-          "app": "./desktop/app.js",
+          "app": "./shared/runtime-app.js",
           "appStyle": "./desktop/app.css"
         },
         "tablet": {
           "card": "./tablet/card.js",
           "cardStyle": "./tablet/card.css",
-          "app": "./tablet/app.js",
+          "app": "./shared/runtime-app.js",
           "appStyle": "./tablet/app.css"
         },
         "mobile": {
           "card": "./mobile/card.js",
           "cardStyle": "./mobile/card.css",
-          "app": "./mobile/app.js",
+          "app": "./shared/runtime-app.js",
           "appStyle": "./mobile/app.css"
         }
       }

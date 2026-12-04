@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>全球天氣 · WebDesk V2</title>
+  <style>
+    html,body,#weather,#weather>[data-typhoon-root]{margin:0;width:100%;height:100%;overflow:hidden}
+    body{font:16px system-ui,sans-serif;color:#fff;background:#0b1622}
+    #weather>[data-typhoon-root]{position:absolute;inset:0}
+    #weather [data-typhoon-root]>:not([data-tp-map]){display:none!important}
+    #weather [data-typhoon-root]>.tpv4-map{position:absolute;inset:0}
+    #weather:not(.show-storms) .leaflet-overlay-pane svg path.leaflet-interactive{visibility:hidden}
+    #weather:not(.show-storms) .tpv4-cyclone-icon{visibility:hidden}
+    #weather #weather-ui{position:absolute;inset:0;z-index:2;pointer-events:none;min-height:0;background:transparent}
+    #weather #weather-ui button,#weather #weather-ui nav,#weather #weather-ui input{pointer-events:auto}
+    #weather #weather-ui [hidden]{display:none!important}
+    /* Switch fully decoded frames atomically, including on software compositors. */
+    #weather .tp-zoom21-frame-layer{transition:none!important;will-change:auto}
+    #weather-ui input[type=range]{width:clamp(92px,18vw,230px);accent-color:#66b5ff}
+    #weather-ui output{font-variant-numeric:tabular-nums;color:white;font-size:12px;white-space:nowrap}
+    #weather-ui [data-readout]{max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis}
+    #weather-ui:has([data-controls]:not([hidden])) .gw-mobile-readout{bottom:88px}
+  </style>
+  <script>
+    // V1 registers the widget through these shell hooks. Only instantiate its weather body.
+    var apps = [{id:'typhoon'}];
+    function bodyHtml() { return ''; }
+    function renderShelf() {}
+    function appContent() {}
+    function bindApp() {}
+    function renderAll() {
+      const host = document.getElementById('weather');
+      if (host.querySelector('[data-typhoon-root]')) return;
+      host.insertAdjacentHTML('afterbegin', bodyHtml({appId:'typhoon', data:{}}, apps[0]));
+      host.querySelector('[data-typhoon-root]')?.setAttribute('data-external-weather-controls', '');
+    }
+  </script>
+</head>
+<body>
+  <div id="windowLayer" hidden></div>
+  <main id="weather"><section id="weather-ui" aria-label="全球天氣控制"></section></main>
+  <script src="Html_tools/typhoon-track-integrity-v1.js"></script>
+  <script src="Html_tools/typhoon-widget.js"></script>
+  <script src="Html_tools/global-weather-lazy-v1.js"></script>
+  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js"></script>
+</body>
+</html>
