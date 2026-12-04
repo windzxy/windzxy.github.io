@@ -1,5 +1,5 @@
 import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
-import {attachForecastTime} from './forecast-time.js';
+import {attachForecastTime} from './forecast-time.js?v=20261204.3';
 
 import {colorFor} from './weather-palette.js';
 

@@ -34,7 +34,12 @@
       const host = document.getElementById('weather');
       if (host.querySelector('[data-typhoon-root]')) return;
       host.insertAdjacentHTML('afterbegin', bodyHtml({appId:'typhoon', data:{}}, apps[0]));
-      host.querySelector('[data-typhoon-root]')?.setAttribute('data-external-weather-controls', '');
+      const root = host.querySelector('[data-typhoon-root]');
+      if (!root) return;
+      root.setAttribute('data-external-weather-controls', '');
+      const probe = document.createElement('canvas').getContext('webgl2');
+      root.weatherRasterOnly = !probe;
+      probe?.getExtension('WEBGL_lose_context')?.loseContext();
     }
   </script>
 </head>
@@ -43,7 +48,7 @@
   <main id="weather"><section id="weather-ui" aria-label="全球天氣控制"></section></main>
   <script src="Html_tools/typhoon-track-integrity-v1.js"></script>
   <script src="Html_tools/typhoon-widget.js"></script>
-  <script src="Html_tools/global-weather-lazy-v1.js?v=20261204-host1"></script>
-  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261204.2"></script>
+  <script src="Html_tools/global-weather-lazy-v1.js?v=20261204-host2"></script>
+  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261204.3"></script>
 </body>
 </html>
