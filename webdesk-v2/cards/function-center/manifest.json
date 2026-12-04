@@ -1,5 +1,5 @@
 {
-  "id":"function-center","version":"0.1.0","schemaVersion":1,
+  "id":"function-center","version":"0.1.1","schemaVersion":1,
   "name":{"zh-CN":"功能中心","zh-HK":"功能中心"},
   "description":{"zh-CN":"搜索、分类并快速访问已注册的 WebDesk 工具卡","zh-HK":"搜尋、分類並快速存取已註冊的 WebDesk 工具卡"},
   "icon":"⌘","category":"tools","kind":"tool","order":80,

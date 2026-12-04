@@ -11,7 +11,7 @@ export function resolvePlatform(){
   const hover=media('(hover: hover)');
   const portrait=height>=width;
 
-  if(width<=680)return {name:PLATFORM.MOBILE,width,height,portrait,coarse,hover};
+  if(width<=820)return {name:PLATFORM.MOBILE,width,height,portrait,coarse,hover};
   if(width<=1180 || (coarse && width<=1366))return {name:PLATFORM.TABLET,width,height,portrait,coarse,hover};
   return {name:PLATFORM.DESKTOP,width,height,portrait,coarse,hover};
 }

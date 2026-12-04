@@ -15,7 +15,9 @@ function normalizeCard(item){
 }
 
 export function loadShellState(){
-  const raw=safeParse(localStorage.getItem(SHELL_KEY),null);
+  let stored=null;
+  try{stored=localStorage.getItem(SHELL_KEY)}catch{}
+  const raw=safeParse(stored,null);
   if(!raw||raw.version!==1||!Array.isArray(raw.cards))return {version:1,cards:[]};
   const cards=raw.cards.map(normalizeCard).filter(Boolean);
   return {version:1,cards};

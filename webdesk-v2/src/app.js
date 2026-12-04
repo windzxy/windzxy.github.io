@@ -1,25 +1,359 @@
-import {loadRegistry,registryIndex} from '../core/registry.js';
-import {createPlatformResolver} from '../core/platform.js';
-import {mountCard,unmountCard,bindCardRecovery} from '../core/card-host.js';
-import {openApp as openHostedApp,closeApp as closeHostedApp} from '../core/app-host.js';
-import {loadShellState,saveShellState,pruneMissingCards} from '../core/storage.js';
-const $=s=>document.querySelector(s),desktop=$('#desktop'),drawer=$('#drawer'),library=$('#toolLibrary'),dock=$('#quickDock'),windowLayer=$('#windowLayer');const state={cards:[],registry:null,index:new Map(),platform:null,detailHost:null},platformResolver=createPlatformResolver();state.platform=platformResolver.get();
-const CARD_GAP=18,EDGE=24,MINI_HEIGHT=76;
-function title(c){return c?.name?.['zh-HK']||c?.name?.['zh-CN']||c?.id||'Card'}function description(c){return c?.description?.['zh-HK']||c?.description?.['zh-CN']||''}function sizeFor(c){return c?.defaultSize?.[state.platform.name]||{w:320,h:180}}function boundsFor(c){const p=state.platform.name,b=sizeFor(c),min=c?.minSize?.[p]||{w:Math.max(280,Math.round(b.w*.68)),h:Math.max(MINI_HEIGHT,Math.round(b.h*.62))},max=c?.maxSize?.[p]||{w:960,h:900};return{min,max}}function clamp(v,min,max){return Math.min(max,Math.max(min,v))}function placed(id){return state.cards.some(x=>x.id===id)}function persist(){saveShellState({cards:state.cards})}function freeform(){return state.platform.name!=='mobile'}
-function supportsMini(c){return (c?.minSize?.[state.platform.name]?.h||Infinity)<=MINI_HEIGHT}
-function initialSizeFor(c){const normal=sizeFor(c),min=boundsFor(c).min;if(supportsMini(c))return{w:min.w,h:MINI_HEIGHT};const tiers=c?.sizeTiers?.[state.platform.name];if(tiers?.compact)return tiers.compact;return{w:Math.min(normal.w,Math.max(min.w,normal.w)),h:Math.min(normal.h,Math.max(min.h,normal.h))}}
-function itemRect(item,card){const base=item.userSized?sizeFor(card):initialSizeFor(card),bounds=boundsFor(card);return{x:Number(item.x)||EDGE,y:Number(item.y)||EDGE,w:clamp(Number(item.w)||base.w,bounds.min.w,bounds.max.w),h:clamp(Number(item.h)||base.h,bounds.min.h,bounds.max.h)}}
-function sizeTier(item,card){if(!item.userSized&&supportsMini(card))return'mini';const r=itemRect(item,card),tiers=card?.sizeTiers?.[state.platform.name];if(tiers){if(r.w<=tiers.mini.w&&r.h<=tiers.mini.h)return'mini';if(r.w<=tiers.compact.w&&r.h<=tiers.compact.h)return'compact';if(r.w>=tiers.large.w||r.h>=tiers.large.h)return'large';return'standard'}const d=sizeFor(card),b=boundsFor(card),miniCut=Math.min(d.h*.55,b.min.h+Math.max(38,(d.h-b.min.h)*.22));if(r.h<=miniCut)return'mini';if(r.h<d.h*.82||r.w<d.w*.82)return'compact';if(r.h>d.h*1.28||r.w>d.w*1.28)return'large';return'standard'}
-function applyTier(shell,item,card){shell.dataset.sizeTier=sizeTier(item,card)}
-function overlaps(a,b,gap=CARD_GAP){return!(a.x+a.w+gap<=b.x||b.x+b.w+gap<=a.x||a.y+a.h+gap<=b.y||b.y+b.h+gap<=a.y)}
-function collides(rect,ignoreId=null,cards=state.cards){return cards.some(item=>{if(item.id===ignoreId)return false;const card=state.index.get(item.id);return card?overlaps(rect,itemRect(item,card)):false})}
-function findOpenPosition(card,ignoreId=null,cards=state.cards){const probe=itemRect({id:card.id},card),usable=Math.max(probe.w+EDGE*2,(desktop.clientWidth||innerWidth)-96);const others=cards.filter(x=>x.id!==ignoreId&&state.index.has(x.id));const xs=[EDGE],ys=[EDGE];for(const item of others){const r=itemRect(item,state.index.get(item.id));xs.push(r.x+r.w+CARD_GAP);ys.push(r.y+r.h+CARD_GAP)}xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);for(const y of ys)for(const x of xs){const rect={x,y,w:probe.w,h:probe.h};if(x+probe.w>usable)continue;if(!collides(rect,ignoreId,others))return{x,y}}const bottom=others.reduce((m,item)=>{const r=itemRect(item,state.index.get(item.id));return Math.max(m,r.y+r.h)},EDGE);return{x:EDGE,y:bottom+CARD_GAP}}
-function normalizeLayout(){if(!freeform())return false;let changed=false;const settled=[];for(const item of state.cards){const card=state.index.get(item.id);if(!card)continue;if(!item.userSized){const initial=initialSizeFor(card);if(item.w!==initial.w||item.h!==initial.h){item.w=initial.w;item.h=initial.h;changed=true}}const r=itemRect(item,card),bad=settled.some(other=>overlaps(r,itemRect(other,state.index.get(other.id))));if(!Number.isFinite(item.x)||!Number.isFinite(item.y)||bad){const p=findOpenPosition(card,item.id,settled);item.x=p.x;item.y=p.y;changed=true}else{item.x=r.x;item.y=r.y}if(item.w!==r.w||item.h!==r.h){item.w=r.w;item.h=r.h;changed=true}settled.push(item)}return changed}
-function createHost(item,card){const host=document.createElement('article'),bounds=boundsFor(card),r=itemRect(item,card);host.className='wd-card';host.dataset.cardHost='1';host.dataset.id=card.id;host.dataset.interaction=card?.interaction?.mode||'card-app';if(freeform()){Object.assign(item,r);Object.assign(host.style,{left:`${r.x}px`,top:`${r.y}px`,width:`${r.w}px`,height:`${r.h}px`,minWidth:`${bounds.min.w}px`,minHeight:`${bounds.min.h}px`,maxWidth:`${bounds.max.w}px`,maxHeight:`${bounds.max.h}px`});host.dataset.userSized='1'}else{host.style.height=`${initialSizeFor(card).h}px`}applyTier(host,item,card);host.innerHTML=`<header class="wd-card-head"><div class="wd-card-title"><span class="wd-card-icon">${card.icon||'•'}</span><span>${title(card)}</span></div><button data-remove="${card.id}" aria-label="移除">×</button></header><div class="wd-card-mount" data-card-mount></div>${freeform()?'<div class="wd-card-resize" data-resize-card role="button" aria-label="調整卡片大小" tabindex="0"></div>':''}`;host.querySelector('[data-card-mount]')._manifest=card;return host}
-async function renderDesktop(){await Promise.all([...desktop.querySelectorAll('[data-card-mount]')].map(unmountCard));desktop.replaceChildren();state.detailHost=null;if(normalizeLayout())persist();for(const item of state.cards){const card=state.index.get(item.id);if(!card)continue;const shell=createHost(item,card);desktop.appendChild(shell);await mountCard(shell.querySelector('[data-card-mount]'),card,state.platform.name)}bindCards();if(freeform()){const bottom=state.cards.reduce((m,item)=>{const card=state.index.get(item.id);if(!card)return m;const r=itemRect(item,card);return Math.max(m,r.y+r.h)},0);desktop.style.minHeight=Math.max(innerHeight,bottom+140)+'px'}}
-function addCard(card){if(!card||placed(card.id))return;const size=initialSizeFor(card),item={id:card.id,w:size.w,h:size.h,userSized:false};if(freeform()){const p=findOpenPosition(card);item.x=p.x;item.y=p.y}state.cards.push(item);persist()}
-function renderLibrary(q=''){const text=q.trim().toLowerCase(),cards=(state.registry?.cards||[]).filter(c=>!text||`${title(c)} ${description(c)} ${c.category}`.toLowerCase().includes(text));library.innerHTML=cards.length?cards.map(c=>{const added=placed(c.id);return `<div class="wd-tool${added?' is-added':''}"><span class="wd-card-icon">${c.icon||'•'}${added?'<i class="wd-tool-present" aria-hidden="true"></i>':''}</span><strong>${title(c)}</strong>${added?'<span class="wd-tool-spacer" aria-label="已在桌面"></span>':`<button class="wd-tool-add" data-add="${c.id}" aria-label="加入 ${title(c)}"><span aria-hidden="true"></span></button>`}</div>`}).join(''):'<p class="wd-empty">沒有結果</p>';library.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const c=state.index.get(b.dataset.add);addCard(c);renderDesktop();renderLibrary($('#toolSearch').value);drawer.classList.remove('open')})}
-function renderDock(){const cards=(state.registry?.cards||[]).slice(0,3);dock.innerHTML=cards.map(c=>`<button data-quick-add="${c.id}" title="${title(c)}">${c.icon||'•'}</button>`).join('')+'<button data-action="library" title="功能中心">＋</button>'}
-function bindCards(){desktop.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{state.cards=state.cards.filter(c=>c.id!==b.dataset.remove);persist();renderDesktop();renderLibrary($('#toolSearch').value)});if(!freeform())return;desktop.querySelectorAll('.wd-card-head').forEach(head=>{head.onpointerdown=e=>{if(e.target.closest('button'))return;const shell=head.closest('.wd-card'),item=state.cards.find(x=>x.id===shell.dataset.id),card=state.index.get(item.id),r=itemRect(item,card),sx=e.clientX,sy=e.clientY,ox=r.x,oy=r.y;head.setPointerCapture(e.pointerId);const move=ev=>{const maxX=Math.max(0,(desktop.clientWidth||innerWidth)-r.w-96),candidate={x:clamp(ox+ev.clientX-sx,0,maxX),y:Math.max(0,oy+ev.clientY-sy),w:r.w,h:r.h};if(collides(candidate,item.id))return;item.x=Math.round(candidate.x);item.y=Math.round(candidate.y);shell.style.left=item.x+'px';shell.style.top=item.y+'px';desktop.style.minHeight=Math.max(innerHeight,item.y+shell.offsetHeight+160)+'px'},up=()=>{persist();head.removeEventListener('pointermove',move);head.removeEventListener('pointerup',up)};head.addEventListener('pointermove',move);head.addEventListener('pointerup',up,{once:true})}});desktop.querySelectorAll('[data-resize-card]').forEach(handle=>{handle.onpointerdown=e=>{e.preventDefault();e.stopPropagation();const shell=handle.closest('.wd-card'),item=state.cards.find(x=>x.id===shell.dataset.id),card=state.index.get(shell.dataset.id),bounds=boundsFor(card),sx=e.clientX,sy=e.clientY,sw=shell.offsetWidth,sh=shell.offsetHeight;handle.setPointerCapture(e.pointerId);shell.dataset.userSized='1';item.userSized=true;const move=ev=>{const maxW=Math.min(bounds.max.w,Math.max(bounds.min.w,(desktop.clientWidth||innerWidth)-(item.x||0)-96)),w=Math.round(clamp(sw+ev.clientX-sx,bounds.min.w,maxW)),h=Math.round(clamp(sh+ev.clientY-sy,bounds.min.h,bounds.max.h)),candidate={x:item.x||0,y:item.y||0,w,h};if(collides(candidate,item.id))return;item.w=w;item.h=h;shell.style.width=w+'px';shell.style.height=h+'px';applyTier(shell,item,card);desktop.style.minHeight=Math.max(innerHeight,(item.y||0)+h+160)+'px'},up=()=>{persist();handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',up)};handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up,{once:true})}})}
-async function openApp(id,sourceShell=null){const card=state.index.get(id);if(!card||card?.interaction?.mode==='card-only')return;const entry=card?.entry?.[state.platform.name];if(!entry?.app)return;const shell=sourceShell||desktop.querySelector(`.wd-card[data-id="${CSS.escape(id)}"]`);if(!shell)return;const mount=shell.querySelector('[data-card-mount]');if(mount)await unmountCard(mount);state.detailHost=shell;shell.dataset.detailOpen='1';shell.removeAttribute('data-size-tier');if(freeform()){const width=Math.min(card?.maxSize?.[state.platform.name]?.w||980,Math.max(560,(desktop.clientWidth||innerWidth)-160));const height=Math.min(card?.maxSize?.[state.platform.name]?.h||760,Math.max(420,innerHeight-150));shell.style.left=Math.max(24,((desktop.clientWidth||innerWidth)-width)/2)+'px';shell.style.top=Math.max(24,scrollY+32)+'px';shell.style.width=width+'px';shell.style.height=height+'px';shell.style.zIndex='70'}try{await openHostedApp(shell,card,state.platform.name,{inline:true,onClose:async()=>{document.body.classList.remove('wd-app-open');state.detailHost=null;await renderDesktop()}})}catch(e){console.error('[WebDesk V2 app]',e);await renderDesktop()}}
-document.addEventListener('webdesk:open-app',e=>openApp(e.detail?.id,e.target?.closest?.('.wd-card')||null));document.addEventListener('click',e=>{const a=e.target.closest('[data-action]')?.dataset.action;if(a==='library')drawer.classList.add('open');if(a==='close-drawer')drawer.classList.remove('open');const quick=e.target.closest('[data-quick-add]')?.dataset.quickAdd;if(quick&&!placed(quick)){addCard(state.index.get(quick));renderDesktop();renderLibrary($('#toolSearch').value)}});$('#toolSearch').addEventListener('input',e=>renderLibrary(e.target.value));bindCardRecovery(document,()=>state.platform.name);platformResolver.subscribe(async next=>{if(state.detailHost)await closeHostedApp(state.detailHost);else await closeHostedApp(windowLayer);state.platform=next;renderDesktop();renderLibrary($('#toolSearch').value)});async function boot(){try{state.registry=await loadRegistry();state.index=registryIndex(state.registry);state.cards=pruneMissingCards(loadShellState(),state.index).cards;if(!state.cards.length){const first=state.registry.cards[0];if(first){const size=initialSizeFor(first);state.cards=[{id:first.id,x:EDGE,y:EDGE,w:size.w,h:size.h,userSized:false}]}}if(normalizeLayout())persist();else persist();renderDock();renderLibrary();await renderDesktop()}catch(e){console.error(e);library.innerHTML='<p class="wd-empty">載入失敗</p>'}}boot();
+import {loadRegistry, registryIndex} from '../core/registry.js';
+import {createPlatformResolver} from '../core/platform.js?v=20261204-shell1';
+import {mountCard, unmountCard, bindCardRecovery} from '../core/card-host.js?v=20261204-shell1';
+import {openApp as openHostedApp, closeApp as closeHostedApp} from '../core/app-host.js?v=20261204-shell1';
+import {loadShellState, saveShellState} from '../core/storage.js?v=20261204-shell1';
+import {loadWorkspaces, getActiveWorkspace, updateActiveWorkspace, createWorkspace,
+  renameWorkspace, duplicateWorkspace, switchWorkspace, pruneWorkspaceCards} from '../core/workspace.js?v=20261204-shell1';
+
+const desktop = document.querySelector('#desktop');
+const library = document.querySelector('#toolLibrary');
+const search = document.querySelector('#toolSearch');
+const dock = document.querySelector('#quickDock');
+const backdrop = document.querySelector('#drawerBackdrop');
+const workspaceList = document.querySelector('#workspaceList');
+const workspaceForm = document.querySelector('#workspaceForm');
+const workspaceName = document.querySelector('#workspaceName');
+const resolver = createPlatformResolver();
+const state = {cards: [], registry: null, index: new Map(), platform: resolver.get(), workspaces: null};
+const EDGE = 24, GAP = 18, MINI_HEIGHT = 76;
+let renderQueue = Promise.resolve();
+let openDrawer = null, drawerTrigger = null, editWorkspace = null, toastTimer;
+
+function title(card) { return card?.name?.['zh-HK'] || card?.name?.['zh-CN'] || card?.id || '卡片'; }
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+}
+function notify(message) {
+  const status = document.querySelector('#shellStatus');
+  clearTimeout(toastTimer);
+  status.textContent = message;
+  status.classList.add('visible');
+  toastTimer = setTimeout(() => status.classList.remove('visible'), 2600);
+}
+function persist() {
+  saveShellState({cards: state.cards});
+  state.workspaces = updateActiveWorkspace(state.workspaces, {cards: state.cards});
+}
+function freeform() { return state.platform.name !== 'mobile'; }
+function sizeFor(card) { return card.defaultSize?.[state.platform.name] || {w:320, h:180}; }
+function boundsFor(card) {
+  const base = sizeFor(card);
+  return {min: card.minSize?.[state.platform.name] || {w:280, h:76},
+    max: card.maxSize?.[state.platform.name] || {w:980, h:900}, base};
+}
+function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+function initialSize(card) {
+  const bounds = boundsFor(card);
+  return bounds.min.h <= MINI_HEIGHT ? {w:bounds.min.w, h:MINI_HEIGHT} : bounds.base;
+}
+function rectFor(item) {
+  const card = state.index.get(item.id), bounds = boundsFor(card);
+  const base = item.userSized ? bounds.base : initialSize(card);
+  const available = Math.max(160, desktop.clientWidth - EDGE * 2 - 72);
+  return {x: Number.isFinite(item.x) ? item.x : EDGE, y: Number.isFinite(item.y) ? item.y : EDGE,
+    w: Math.min(available, clamp(item.w || base.w, bounds.min.w, bounds.max.w)),
+    h: clamp(item.h || base.h, bounds.min.h, bounds.max.h)};
+}
+function overlaps(a, b) {
+  return a.x < b.x + b.w + GAP && a.x + a.w + GAP > b.x && a.y < b.y + b.h + GAP && a.y + a.h + GAP > b.y;
+}
+function collides(rect, id, cards = state.cards) {
+  return cards.some(item => item.id !== id && overlaps(rect, rectFor(item)));
+}
+function openPosition(item, cards) {
+  const rect = rectFor(item), usable = desktop.clientWidth - EDGE - 72;
+  const xs = [EDGE], ys = [EDGE];
+  for (const other of cards) {
+    const r = rectFor(other);
+    xs.push(r.x + r.w + GAP);
+    ys.push(r.y + r.h + GAP);
+  }
+  xs.sort((a,b) => a-b);
+  ys.sort((a,b) => a-b);
+  for (const y of ys) for (const x of xs) {
+    if (x + rect.w <= usable && !collides({...rect, x, y}, item.id, cards)) return {x,y};
+  }
+  return {x:EDGE, y:Math.max(EDGE, ...cards.map(other => {const r=rectFor(other); return r.y+r.h+GAP;}))};
+}
+function normalizeLayout(arrange = false) {
+  if (!freeform()) return;
+  const settled = [];
+  for (const item of state.cards) {
+    const r = rectFor(item);
+    if (arrange || r.x < EDGE || r.x+r.w > desktop.clientWidth-72 || collides(r,item.id,settled)) {
+      Object.assign(r, openPosition(item,settled));
+    }
+    Object.assign(item,r);
+    settled.push(item);
+  }
+}
+function applyGeometry(shell, item) {
+  const card = state.index.get(item.id), r = rectFor(item);
+  if (freeform()) Object.assign(shell.style, {left:r.x+'px', top:r.y+'px', width:r.w+'px', height:r.h+'px'});
+  else shell.removeAttribute('style');
+  shell.dataset.userSized = '1';
+  const tiers = card.sizeTiers?.[state.platform.name];
+  let tier = r.h <= MINI_HEIGHT ? 'mini' : 'standard';
+  if (tier !== 'mini' && tiers) {
+    if (r.w <= tiers.compact.w && r.h <= tiers.compact.h) tier = 'compact';
+    if (r.w >= tiers.large.w || r.h >= tiers.large.h) tier = 'large';
+  }
+  shell.dataset.sizeTier = tier;
+}
+function updateDesktopHeight() {
+  const bottom = Math.max(0, ...state.cards.map(item => {const r=rectFor(item); return r.y+r.h;}));
+  desktop.style.minHeight = freeform() ? Math.max(innerHeight-58,bottom+120)+'px' : '';
+}
+function createHost(item, card) {
+  const shell = document.createElement('article');
+  shell.className = 'wd-card';
+  shell.dataset.cardHost = '1';
+  shell.dataset.id = card.id;
+  shell.setAttribute('aria-label',title(card));
+  shell.innerHTML = `<header class="wd-card-head"><div class="wd-card-title"><span class="wd-card-icon">${escapeHTML(card.icon||'•')}</span><span>${escapeHTML(title(card))}</span></div><button data-remove aria-label="移除 ${escapeHTML(title(card))}">×</button></header>
+    <button class="wd-card-grip" data-drag-card aria-label="移動 ${escapeHTML(title(card))}，使用方向鍵" title="拖曳移動"></button>
+    <div class="wd-card-mount" data-card-mount></div>
+    <button class="wd-card-resize" data-resize-card aria-label="調整 ${escapeHTML(title(card))} 大小，使用方向鍵"></button>`;
+  shell.querySelector('[data-card-mount]')._manifest = card;
+  applyGeometry(shell,item);
+  bindGestures(shell,item);
+  return shell;
+}
+// Serialize structural updates, preserving every unaffected card and open application.
+function renderDesktop() {
+  renderQueue = renderQueue.catch(error => console.error(error)).then(async () => {
+    const platform = state.platform.name;
+    normalizeLayout();
+    for (const shell of desktop.querySelectorAll('.wd-card')) {
+      if (!state.cards.some(item => item.id === shell.dataset.id) || shell.dataset.platform !== platform) {
+        await closeHostedApp(shell,{notify:false});
+        await unmountCard(shell.querySelector('[data-card-mount]'));
+        shell.remove();
+      }
+    }
+    const mounts = [];
+    for (const item of state.cards) {
+      let shell = desktop.querySelector(`[data-id="${CSS.escape(item.id)}"]`);
+      if (shell) { if (!shell.dataset.detailOpen) applyGeometry(shell,item); continue; }
+      const card = state.index.get(item.id);
+      shell = createHost(item,card);
+      shell.dataset.platform = platform;
+      desktop.append(shell);
+      mounts.push(mountCard(shell.querySelector('[data-card-mount]'),card,platform));
+    }
+    await Promise.allSettled(mounts);
+    updateDesktopHeight();
+    persist();
+    renderDock();
+    if (!state.cards.length) {
+      const empty = document.createElement('button');
+      empty.className = 'wd-desktop-empty wd-ios-button';
+      empty.dataset.action = 'library';
+      empty.textContent = '加入工具卡片';
+      desktop.replaceChildren(empty);
+    } else desktop.querySelector('.wd-desktop-empty')?.remove();
+  });
+  return renderQueue;
+}
+function renderLibrary() {
+  const query = search.value.trim().toLocaleLowerCase();
+  const cards = state.registry.cards.filter(card => `${title(card)} ${card.id} ${Object.values(card.description||{}).join(' ')} ${card.category}`.toLocaleLowerCase().includes(query));
+  library.innerHTML = cards.map(card => {
+    const added = state.cards.some(item => item.id===card.id);
+    return `<div class="wd-tool"><span class="wd-card-icon">${escapeHTML(card.icon||'•')}</span><div><strong>${escapeHTML(title(card))}</strong><small>${escapeHTML(card.description?.['zh-HK']||'')}</small></div><button class="wd-tool-add" data-add="${card.id}" aria-label="${added?'前往':'加入'} ${escapeHTML(title(card))}">${added?'開啟':'＋'}</button></div>`;
+  }).join('') || '<p class="wd-empty">沒有符合的工具</p>';
+}
+function renderDock() {
+  dock.innerHTML = state.registry.cards.slice(0,3).map(card => `<button data-quick-add="${card.id}" aria-label="${escapeHTML(title(card))}" title="${escapeHTML(title(card))}" aria-pressed="${state.cards.some(item=>item.id===card.id)}">${escapeHTML(card.icon||'•')}</button>`).join('') + '<button data-action="library" aria-label="功能中心" title="功能中心">＋</button>';
+}
+async function addCard(id) {
+  if (!state.cards.some(item => item.id===id)) {
+    const card=state.index.get(id);
+    state.cards.push({id,...initialSize(card),userSized:false});
+    await renderDesktop();
+    notify(`已加入${title(card)}`);
+  }
+  const shell=desktop.querySelector(`[data-id="${CSS.escape(id)}"]`);
+  shell?.scrollIntoView({block:'nearest',behavior:'smooth'});
+  shell?.querySelector('button:not([data-remove]):not([data-drag-card])')?.focus({preventScroll:true});
+  renderLibrary();
+}
+function setDrawer(id, trigger = null) {
+  if (openDrawer) {
+    const previous=document.getElementById(openDrawer);
+    previous.classList.remove('open'); previous.inert=true; previous.setAttribute('aria-hidden','true');
+  }
+  openDrawer=id;
+  backdrop.hidden=!id;
+  desktop.inert=!!id; dock.inert=!!id;
+  document.querySelector('.wd-topbar').inert=!!id;
+  document.body.classList.toggle('wd-panel-open',!!id);
+  document.querySelectorAll('[aria-controls]').forEach(button => button.setAttribute('aria-expanded',String(button.getAttribute('aria-controls')===id)));
+  if (!id) {drawerTrigger?.focus(); drawerTrigger=null; return;}
+  drawerTrigger=trigger || document.activeElement;
+  const panel=document.getElementById(id);
+  panel.inert=false;panel.setAttribute('aria-hidden','false');panel.classList.add('open');
+  if(id==='drawer') {renderLibrary();search.focus();}
+  else {renderWorkspaces();panel.querySelector('button').focus();}
+}
+function renderWorkspaces() {
+  workspaceList.replaceChildren();
+  for (const workspace of state.workspaces.items) {
+    const row=document.createElement('div'); row.className='wd-workspace-row';
+    const select=document.createElement('button');select.className='wd-workspace-select';
+    select.textContent=workspace.name;select.setAttribute('aria-pressed',String(workspace.id===state.workspaces.activeId));
+    const count=document.createElement('small');count.textContent=`${workspace.cards.length} 張卡片`;select.append(count);
+    select.onclick=async()=>{
+      await renderQueue;persist();
+      state.workspaces=switchWorkspace(state.workspaces,workspace.id);
+      state.cards=getActiveWorkspace(state.workspaces).cards;
+      // A workspace switch owns new card instances even when the IDs match.
+      for(const shell of desktop.querySelectorAll('.wd-card')) shell.dataset.platform='';
+      await renderDesktop();setDrawer(null);notify(`已切換至${workspace.name}`);
+    };
+    const rename=document.createElement('button');rename.textContent='重新命名';rename.className='wd-ios-button';
+    rename.onclick=()=>showWorkspaceForm(workspace);
+    const copy=document.createElement('button');copy.textContent='複製';copy.className='wd-ios-button';
+    copy.onclick=async()=>{
+      await renderQueue;persist();state.workspaces=duplicateWorkspace(state.workspaces,workspace.id);
+      state.cards=getActiveWorkspace(state.workspaces).cards;
+      for(const shell of desktop.querySelectorAll('.wd-card')) shell.dataset.platform='';
+      await renderDesktop();renderWorkspaces();
+    };
+    row.append(select,rename,copy);workspaceList.append(row);
+  }
+}
+function showWorkspaceForm(workspace=null) {
+  editWorkspace=workspace?.id||null;workspaceForm.hidden=false;
+  workspaceName.value=workspace?.name||'';workspaceName.focus();
+}
+workspaceForm.onsubmit=async event=>{
+  event.preventDefault();const name=workspaceName.value.trim();if(!name)return;
+  await renderQueue;persist();
+  if(editWorkspace)state.workspaces=renameWorkspace(state.workspaces,editWorkspace,name);
+  else {
+    state.workspaces=createWorkspace(state.workspaces,name);state.cards=[];
+    await renderDesktop();
+  }
+  workspaceForm.hidden=true;renderWorkspaces();
+};
+function bindGestures(shell,item) {
+  for(const handle of shell.querySelectorAll('.wd-card-head,[data-drag-card],[data-resize-card]')) {
+    const resize=handle.hasAttribute('data-resize-card');
+    const change=(dx,dy,base)=>{
+      const bounds=boundsFor(state.index.get(item.id));
+      const candidate=resize?{...base,w:clamp(base.w+dx,Math.min(bounds.min.w,base.w),Math.min(bounds.max.w,desktop.clientWidth-base.x-72)),h:clamp(base.h+dy,bounds.min.h,bounds.max.h)}:
+        {...base,x:clamp(base.x+dx,EDGE,Math.max(EDGE,desktop.clientWidth-base.w-72)),y:Math.max(EDGE,base.y+dy)};
+      if(collides(candidate,item.id))return;
+      Object.assign(item,candidate);if(resize)item.userSized=true;
+      applyGeometry(shell,item);updateDesktopHeight();
+    };
+    handle.onpointerdown=event=>{
+      if(!freeform()||event.button!==0||(!resize&&event.target.closest('[data-remove]')))return;
+      event.preventDefault();const base=rectFor(item),x=event.clientX,y=event.clientY;
+      handle.setPointerCapture(event.pointerId);shell.classList.add('is-moving');
+      const move=e=>change(e.clientX-x,e.clientY-y,base);
+      const finish=()=>{
+        shell.classList.remove('is-moving');handle.removeEventListener('pointermove',move);
+        handle.removeEventListener('pointerup',finish);handle.removeEventListener('pointercancel',finish);
+        handle.removeEventListener('lostpointercapture',finish);persist();
+      };
+      handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',finish);
+      handle.addEventListener('pointercancel',finish);handle.addEventListener('lostpointercapture',finish);
+    };
+    handle.onkeydown=event=>{
+      const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
+      if(!delta||!freeform())return;event.preventDefault();change(...delta,rectFor(item));persist();
+    };
+  }
+}
+async function openApp(id,shell) {
+  await renderQueue;
+  const card=state.index.get(id);
+  if(!card?.entry?.[state.platform.name]?.app||card.interaction?.mode==='card-only'||!shell?.isConnected||shell.dataset.detailOpen)return;
+  shell.dataset.detailOpen='1';
+  await unmountCard(shell.querySelector('[data-card-mount]'));
+  shell.removeAttribute('data-size-tier');
+  if(freeform()) {
+    const width=Math.min(card.maxSize?.[state.platform.name]?.w||980,desktop.clientWidth-120);
+    Object.assign(shell.style,{left:Math.max(EDGE,(desktop.clientWidth-width)/2)+'px',top:Math.max(EDGE,scrollY+24)+'px',width:width+'px',height:Math.min(card.maxSize?.[state.platform.name]?.h||760,Math.max(360,innerHeight-140))+'px',zIndex:'70'});
+  }
+  await openHostedApp(shell,card,state.platform.name,{inline:true,onClose:async()=>{
+    shell.classList.remove('wd-card-detail','wd-card-detail-mobile');delete shell.dataset.detailOpen;
+    document.body.classList.toggle('wd-app-open',!!desktop.querySelector('[data-detail-open]'));
+    applyGeometry(shell,state.cards.find(item=>item.id===id));
+    shell.style.zIndex='';
+    const fresh=createHost(state.cards.find(item=>item.id===id),card);
+    shell.replaceChildren(...fresh.childNodes);bindGestures(shell,state.cards.find(item=>item.id===id));
+    await mountCard(shell.querySelector('[data-card-mount]'),card,state.platform.name);
+    shell.querySelector('[data-card-mount] button')?.focus({preventScroll:true});
+  }});
+}
+document.addEventListener('webdesk:open-app',event=>openApp(event.detail?.id,event.target.closest('.wd-card')));
+document.addEventListener('webdesk:open-card',async event=>{
+  const id=event.detail?.cardId;if(!state.index.has(id))return;
+  const source=event.target.closest?.('.wd-card[data-detail-open]');
+  if(source){await closeHostedApp(source);}
+  await addCard(id);
+  await openApp(id,desktop.querySelector(`[data-id="${CSS.escape(id)}"]`));
+});
+document.addEventListener('webdesk:notify',event=>notify(event.detail?.message||''));
+document.addEventListener('click',async event=>{
+  const button=event.target.closest('button');if(!button)return;
+  const action=button.dataset.action;
+  if(action==='library')setDrawer('drawer',button);
+  if(action==='workspace')setDrawer('workspaceDrawer',button);
+  if(action==='close-drawer'||action==='close-workspace'||button===backdrop)setDrawer(null);
+  if(action==='arrange'){await renderQueue;normalizeLayout(true);await renderDesktop();notify('已整理卡片位置');}
+  if(button.hasAttribute('data-add')){setDrawer(null);await addCard(button.dataset.add);}
+  if(button.hasAttribute('data-quick-add'))await addCard(button.dataset.quickAdd);
+  if(button.hasAttribute('data-remove')) {
+    const shell=button.closest('.wd-card');state.cards=state.cards.filter(item=>item.id!==shell.dataset.id);
+    await renderDesktop();renderLibrary();notify('已移除卡片，可從功能中心重新加入');
+  }
+  if(button.dataset.workspaceAction==='create')showWorkspaceForm();
+  if(button.dataset.workspaceAction==='cancel')workspaceForm.hidden=true;
+});
+document.addEventListener('keydown',event=>{
+  if(openDrawer) {
+    if(event.key==='Escape'){event.preventDefault();setDrawer(null);}
+    if(event.key==='Tab') {
+      const focusable=[...document.getElementById(openDrawer).querySelectorAll('button,input')].filter(el=>!el.disabled&&el.getClientRects().length);
+      const first=focusable[0],last=focusable.at(-1);
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    }
+  } else if(event.key==='Escape') {
+    const shell=document.activeElement.closest?.('.wd-card[data-detail-open]')||desktop.querySelector('.wd-card[data-detail-open]');
+    if(shell)closeHostedApp(shell);
+  }
+});
+search.addEventListener('input',renderLibrary);
+bindCardRecovery(document,()=>state.platform.name);
+resolver.subscribe(next=>{state.platform=next;renderDesktop();});
+let resizeFrame;
+addEventListener('resize',()=>{
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame=requestAnimationFrame(()=>{if(state.registry)renderDesktop();});
+},{passive:true});
+async function boot() {
+  try {
+    state.registry=await loadRegistry();state.index=registryIndex(state.registry);
+    state.workspaces=loadWorkspaces();
+    // Migrate the original desktop once. Empty saved workspaces stay empty.
+    let savedWorkspace=false;
+    try{savedWorkspace=!!localStorage.getItem('webdesk:v2:workspaces:v1')}catch{}
+    if(!savedWorkspace) {
+      const cards=loadShellState().cards;
+      if(!cards.length&&state.registry.cards[0])cards.push({id:state.registry.cards[0].id,...initialSize(state.registry.cards[0])});
+      state.workspaces=updateActiveWorkspace(state.workspaces,{cards});
+    }
+    state.workspaces=pruneWorkspaceCards(state.workspaces,state.index);
+    state.cards=getActiveWorkspace(state.workspaces).cards;
+    renderLibrary();await renderDesktop();
+  } catch(error) {
+    console.error('[WebDesk V2]',error);notify('桌面載入失敗，請重新整理頁面');
+  }
+}
+boot();

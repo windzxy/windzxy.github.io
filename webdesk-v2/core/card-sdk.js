@@ -7,12 +7,13 @@ export function createCardSDK({manifest,platform,host}){
   const controller=new AbortController();
   const storage={
     get(key,fallback=null){try{const raw=localStorage.getItem(`${prefix}:${key}`);return raw===null?fallback:JSON.parse(raw)}catch{return fallback}},
-    set(key,value){localStorage.setItem(`${prefix}:${key}`,JSON.stringify(value));return value},
+    set(key,value){try{localStorage.setItem(`${prefix}:${key}`,JSON.stringify(value))}catch(error){console.warn('[WebDesk V2 storage]',error)}return value},
     remove(key){localStorage.removeItem(`${prefix}:${key}`)}
   };
   const sdk={
     id,manifest,platform,host,storage,signal:controller.signal,
     getPlatform:()=>platform,
+    openCard:(cardId)=>host?.dispatchEvent(new CustomEvent('webdesk:open-card',{bubbles:true,detail:{cardId}})),
     openApp:()=>host?.dispatchEvent(new CustomEvent('webdesk:open-app',{bubbles:true,detail:{id}})),
     notify:(message)=>host?.dispatchEvent(new CustomEvent('webdesk:notify',{bubbles:true,detail:{id,message}})),
     onCleanup(fn){if(typeof fn==='function')listeners.push(fn)},

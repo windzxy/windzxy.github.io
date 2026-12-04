@@ -14,7 +14,8 @@ export async function mount({host,sdk,signal}){
   </section>`;
   const root=host.firstElementChild,button=host.querySelector('[data-open-weather]');
   const open=()=>sdk.openApp();button?.addEventListener('click',open);
-  root?.addEventListener('dblclick',open);
+  const click=event=>{if(!event.target.closest('button'))open()};
+  root?.addEventListener('click',click);
   root?.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target===root){e.preventDefault();open()}});
-  return()=>{button?.removeEventListener('click',open);root?.removeEventListener('dblclick',open)};
+  return()=>{button?.removeEventListener('click',open);root?.removeEventListener('click',click)};
 }

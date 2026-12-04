@@ -1,1 +1,4 @@
-window.WebDeskCard={mount:function(el){el.innerHTML='<div class="tbl-mini"><span class="tbl-icon">▦</span><div><b>表格工具</b><small>貼上資料，快速整理</small></div></div>';}};
+export function mount({host,sdk}) {
+  host.innerHTML='<button class="tbl-mini" type="button"><span class="tbl-icon">▦</span><span><b>表格工具</b><small>CSV / TSV · 轉置 · 複製</small></span></button>';
+  host.firstElementChild.onclick=()=>sdk.openApp();
+}

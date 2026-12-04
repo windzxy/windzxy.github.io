@@ -1,5 +1,5 @@
 {
-  "id":"table","version":"0.1.0","schemaVersion":1,
+  "id":"table","version":"0.1.1","schemaVersion":1,
   "name":{"zh-CN":"表格工具","zh-HK":"表格工具"},
   "description":{"zh-CN":"本地 CSV/TSV 解析、转置、预览与复制","zh-HK":"本機 CSV/TSV 解析、轉置、預覽與複製"},
   "icon":"▦","category":"tools","kind":"tool","order":50,

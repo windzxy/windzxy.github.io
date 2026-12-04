@@ -4,33 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>WebDesk V2</title>
-  <meta name="description" content="WebDesk V2 clean architecture preview">
+  <meta name="description" content="WebDesk V2 個人工作桌面與工具卡片">
   <link rel="stylesheet" href="./src/styles.css">
   <link rel="stylesheet" href="./src/card-tiers.css">
   <link rel="stylesheet" href="./src/ios-controls.css">
   <link rel="stylesheet" href="./src/mobile.css">
+  <link rel="stylesheet" href="./src/shell.css?v=1">
 </head>
 <body>
   <div id="app" class="wd-shell">
     <header class="wd-topbar">
       <div class="wd-brand">WebDesk <span>V2</span></div>
       <div class="wd-top-actions">
-        <button class="wd-ios-button wd-ios-button-tinted" data-action="workspace">工作區</button>
-        <button class="wd-ios-button wd-ios-button-tinted" data-action="library">功能中心</button>
+        <button class="wd-ios-button wd-ios-button-tinted" data-action="arrange">整理</button>
+        <button class="wd-ios-button wd-ios-button-tinted" data-action="workspace" aria-controls="workspaceDrawer" aria-expanded="false">工作區</button>
+        <button class="wd-ios-button wd-ios-button-tinted" data-action="library" aria-controls="drawer" aria-expanded="false">功能中心</button>
       </div>
     </header>
     <main id="desktop" class="wd-desktop" aria-label="WebDesk V2 desktop"></main>
     <div id="windowLayer" class="wd-window-layer"></div>
     <nav id="quickDock" class="wd-dock" aria-label="快速工具"></nav>
-    <aside id="drawer" class="wd-drawer" aria-hidden="true">
+    <button id="drawerBackdrop" class="wd-backdrop" aria-label="關閉面板" hidden></button>
+    <div id="shellStatus" class="wd-toast" role="status" aria-live="polite"></div>
+    <aside id="drawer" role="dialog" aria-modal="true" aria-label="功能中心" inert class="wd-drawer" aria-hidden="true">
       <div class="wd-drawer-head">
         <h2>功能中心</h2>
         <button class="wd-ios-button wd-ios-button-icon wd-ios-button-secondary" data-action="close-drawer" aria-label="關閉功能中心">×</button>
       </div>
-      <input id="toolSearch" class="wd-search" type="search" placeholder="搜尋">
+      <input id="toolSearch" aria-label="搜尋工具" class="wd-search" type="search" placeholder="搜尋">
       <div id="toolLibrary" class="wd-library"></div>
     </aside>
-    <aside id="workspaceDrawer" class="wd-drawer wd-workspace-drawer" aria-hidden="true">
+    <aside id="workspaceDrawer" role="dialog" aria-modal="true" aria-label="工作區" inert class="wd-drawer wd-workspace-drawer" aria-hidden="true">
       <div class="wd-drawer-head">
         <h2>工作區</h2>
         <button class="wd-ios-button wd-ios-button-icon wd-ios-button-secondary" data-action="close-workspace" aria-label="關閉工作區">×</button>
@@ -38,9 +42,14 @@
       <div class="wd-workspace-actions">
         <button class="wd-ios-button wd-ios-button-tinted wd-ios-button-block" data-workspace-action="create">新增</button>
       </div>
+      <form id="workspaceForm" class="wd-workspace-form" hidden>
+        <label for="workspaceName">工作區名稱</label>
+        <input id="workspaceName" class="wd-search" required maxlength="60" autocomplete="off">
+        <div><button class="wd-ios-button wd-ios-button-tinted" type="submit">儲存</button><button class="wd-ios-button" type="button" data-workspace-action="cancel">取消</button></div>
+      </form>
       <div id="workspaceList" class="wd-workspace-list"></div>
     </aside>
   </div>
-  <script type="module" src="./src/app.js"></script>
+  <script type="module" src="./src/app.js?v=2"></script>
 </body>
 </html>

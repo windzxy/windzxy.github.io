@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T05:28:54.554Z",
+  "generatedAt": "2026-12-04T05:51:24.410Z",
   "cards": [
     {
       "id": "weather",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "schemaVersion": 1,
       "name": {
         "zh-CN": "天气",
@@ -303,7 +303,7 @@
     },
     {
       "id": "image-studio",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "schemaVersion": 1,
       "name": {
         "zh-CN": "图片工具",
@@ -452,7 +452,7 @@
     },
     {
       "id": "text",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "schemaVersion": 1,
       "name": {
         "zh-CN": "文字工具",
@@ -601,7 +601,7 @@
     },
     {
       "id": "table",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "schemaVersion": 1,
       "name": {
         "zh-CN": "表格工具",
@@ -1046,7 +1046,7 @@
     },
     {
       "id": "function-center",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "schemaVersion": 1,
       "name": {
         "zh-CN": "功能中心",
