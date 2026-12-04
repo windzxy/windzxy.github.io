@@ -46,3 +46,5 @@ button{cursor:pointer}button:focus-visible,input:focus-visible,[tabindex]:focus-
   .wd-toast{bottom:calc(76px + env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.tbl-mini{justify-content:flex-start!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}.tbl-mini small{font-size:13px}
