@@ -2,6 +2,12 @@
 // vector and city renderers. Reuse each viewport's series across time steps.
 export function attachForecastTime(root, hub) {
   const current = hub.get;
+  const currentState = hub.state;
+  hub.state = target => {
+    const state = currentState(target);
+    const selected = target.__tpSharedWeatherGrid;
+    return hour && selected?.forecastHour === hour ? {...state,grid:selected} : state;
+  };
   const cache = new Map();
   let hour = 0;
   async function hourly(grid) {

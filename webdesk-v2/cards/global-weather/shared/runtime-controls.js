@@ -1,6 +1,8 @@
 import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
 import {attachForecastTime} from './forecast-time.js';
 
+import {colorFor} from './weather-palette.js';
+
 const platform = new URLSearchParams(location.search).get('platform');
 const layout = ['mobile','tablet'].includes(platform) ? platform : 'desktop';
 const desktop = layout === 'desktop';
@@ -20,6 +22,7 @@ const timeBar = `<nav class="${cls('time-dock','timeline')}" aria-label="時間�
   <output data-frame-time hidden></output></nav>`;
 const bases = `<nav class="${cls('base-dock','bases')}">${buttons('base',Object.entries(baseLabels))}
   <button type="button" data-storm aria-pressed="false">颱風</button></nav>`;
+ui.inert = true;
 ui.className = 'gw-app gw-' + layout + '-app';
 ui.innerHTML = `<button type="button" class="${cls('top-glass','title')}" data-toggle aria-expanded="false">
   <strong>全球天氣</strong><span>氣象地圖</span><b>⌄</b></button>
@@ -45,6 +48,8 @@ function notify(type, message) {
 }
 function connect(root) {
   const map = root.__tpMap;
+  root.weatherPalette = {temp:colorFor,humidity:colorFor,pressure:colorFor,precip:(_,v)=>colorFor('rain',v)};
+  ui.inert = false;
   const hub = window.WebDeskTyphoonWeatherHub;
   const setHour = attachForecastTime(root,hub);
   const native = selector => root.querySelector(selector);
@@ -119,7 +124,7 @@ function connect(root) {
   root.addEventListener('typhoon-weather-layer-ready',event => {
     const {grid,mode:selected} = event.detail;
     if (selected !== modeId() || (grid.forecastHour || 0) !== hour) return;
-    field = grid; loading = false; lastError = '';
+    field = grid; root.dataset.fieldOutside = String(!root.__v11Overlay?.getBounds().contains(map.getBounds())); loading = false; lastError = '';
     root.__tpSharedWeatherGrid = grid;
     root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
     paint();
@@ -164,6 +169,10 @@ function connect(root) {
   };
   if (root.__tpStormLayer) map.removeLayer(root.__tpStormLayer);
   choose(mode,0);
+  map.on('move',() => {
+    const overlay = root.__v11Overlay;
+    if (overlay) root.dataset.fieldOutside = String(!overlay.getBounds().contains(map.getBounds()));
+  });
   map.on('moveend',paint);
   setInterval(() => { if (!document.hidden) paint(); },500);
 }

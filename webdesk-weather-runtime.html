@@ -17,6 +17,7 @@
     #weather #weather-ui [hidden]{display:none!important}
     /* Switch fully decoded frames atomically, including on software compositors. */
     #weather .tp-zoom21-frame-layer{transition:none!important;will-change:auto}
+    #weather [data-field-outside=true] .leaflet-tpWx-pane{visibility:hidden}
     #weather-ui input[type=range]{width:clamp(92px,18vw,230px);accent-color:#66b5ff}
     #weather-ui output{font-variant-numeric:tabular-nums;color:white;font-size:12px;white-space:nowrap}
     #weather-ui [data-readout]{max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis}
@@ -42,7 +43,7 @@
   <main id="weather"><section id="weather-ui" aria-label="全球天氣控制"></section></main>
   <script src="Html_tools/typhoon-track-integrity-v1.js"></script>
   <script src="Html_tools/typhoon-widget.js"></script>
-  <script src="Html_tools/global-weather-lazy-v1.js"></script>
-  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js"></script>
+  <script src="Html_tools/global-weather-lazy-v1.js?v=20261204-host1"></script>
+  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261204.2"></script>
 </body>
 </html>

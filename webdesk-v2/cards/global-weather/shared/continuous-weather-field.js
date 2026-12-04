@@ -1,9 +1,7 @@
+import {colorFor} from './weather-palette.js';
 const SOURCE='gw-continuous-weather-field';
 const LAYER='gw-continuous-weather-field-raster';
-const PALETTES={temp:[[-30,[70,78,170]],[-10,[70,125,205]],[5,[63,173,215]],[18,[74,194,158]],[26,[237,211,88]],[34,[241,145,65]],[45,[210,65,77]]],rain:[[0,[45,90,125]],[0.05,[65,135,185]],[0.2,[70,170,215]],[2,[60,185,200]],[8,[73,111,215]],[20,[112,72,192]],[50,[228,72,125]]],humidity:[[0,[205,220,224]],[25,[138,201,211]],[50,[70,171,205]],[70,[43,132,190]],[85,[62,90,175]],[100,[76,50,145]]],pressure:[[970,[68,91,170]],[990,[76,145,193]],[1005,[85,181,177]],[1018,[112,193,142]],[1030,[221,199,92]],[1045,[197,93,91]]]};
 const LEGENDS={temp:'°C',rain:'mm',humidity:'%',pressure:'hPa'},NAMES={temp:'溫度',rain:'降水',humidity:'濕度',pressure:'氣壓'};
-function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}
-function colorFor(layer,value){const p=PALETTES[layer]||PALETTES.temp,v=Number(value);if(!Number.isFinite(v))return[0,0,0,0];if(layer==='rain'&&v<=.02)return[0,0,0,0];if(v<=p[0][0]){const c=p[0][1];return[c[0]||0,c[1]||0,c[2]||0,178]}for(let i=1;i<p.length;i++)if(v<=p[i][0]){const[v0,c0]=p[i-1],[v1,c1]=p[i],c=mix(c0,c1,(v-v0)/(v1-v0||1));const alpha=layer==='rain'?Math.min(210,Math.max(0,42+Math.sqrt(Math.max(0,v))*28)):178;return[c[0]||0,c[1]||0,c[2]||0,alpha]}const c=p[p.length-1][1];return[c[0],c[1],c[2],198]}
 function samplesFrom(g){const numeric=v=>typeof v==='number'||(typeof v==='string'&&v.trim()!=='')?Number(v):NaN;return g?.features?.map(f=>({lon:numeric(f.geometry?.coordinates?.[0]),lat:numeric(f.geometry?.coordinates?.[1]),value:numeric(f.properties?.value)})).filter(x=>Number.isFinite(x.lon)&&Number.isFinite(x.lat)&&Number.isFinite(x.value))||[]}
 function nearestIndex(a,v){let best=0,d=Infinity;for(let i=0;i<a.length;i++){const n=Math.abs(a[i]-v);if(n<d){d=n;best=i}}return best}
 function unwrapLon(lon,reference){let n=Number(lon),r=Number(reference);while(n-r>180)n-=360;while(n-r<-180)n+=360;return n}

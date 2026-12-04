@@ -13,6 +13,7 @@ export async function mount(context) {
   }
   const url = new URL('../../../../webdesk-weather-runtime.html', import.meta.url);
   url.searchParams.set('platform', platform);
+  url.searchParams.set('v', context.manifest.version);
   const runtime = mountV1Runtime({host, url, signal, timeout: 60000});
   try {
     await runtime.ready;
