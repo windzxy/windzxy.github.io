@@ -1,7 +1,7 @@
 import {loadRegistry, registryIndex} from '../core/registry.js';
 import {createPlatformResolver} from '../core/platform.js?v=20261204-shell1';
-import {mountCard, unmountCard, bindCardRecovery} from '../core/card-host.js?v=20261204-shell1';
-import {openApp as openHostedApp, closeApp as closeHostedApp} from '../core/app-host.js?v=20261204-shell1';
+import {mountCard, unmountCard, bindCardRecovery} from '../core/card-host.js?v=20261204-shell2';
+import {openApp as openHostedApp, closeApp as closeHostedApp} from '../core/app-host.js?v=20261204-shell2';
 import {loadShellState, saveShellState} from '../core/storage.js?v=20261204-shell1';
 import {loadWorkspaces, getActiveWorkspace, updateActiveWorkspace, createWorkspace,
   renameWorkspace, duplicateWorkspace, switchWorkspace, pruneWorkspaceCards} from '../core/workspace.js?v=20261204-shell1';

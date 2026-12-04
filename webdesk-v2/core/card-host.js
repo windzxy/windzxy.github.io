@@ -31,7 +31,7 @@ export async function mountCard(host,manifest,platform){
   host._manifest=manifest;
   host.dataset.cardId=manifest.id;host.dataset.platform=platform;host.setAttribute('aria-busy','true');
   try{
-    if(entry.cardStyle)await ensureStyle(`./cards/${manifest.id}/${entry.cardStyle}`);
+    if(entry.cardStyle)await ensureStyle(`./cards/${manifest.id}/${entry.cardStyle}?v=${encodeURIComponent(manifest.version)}`);
     const url=new URL(`./cards/${manifest.id}/${entry.card}`,location.href);
     url.searchParams.set('v',manifest.version);
     let timeoutId;

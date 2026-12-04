@@ -43,7 +43,7 @@ export async function openApp(target,manifest,platform,{inline=false,onClose=nul
   active.set(target,record);
   shell.querySelector('[data-close-window]').focus({preventScroll:true});
   try{
-    if(entry.appStyle)await ensureStyle(`./cards/${manifest.id}/${entry.appStyle}`);
+    if(entry.appStyle)await ensureStyle(`./cards/${manifest.id}/${entry.appStyle}?v=${encodeURIComponent(manifest.version)}`);
     const url=new URL(`./cards/${manifest.id}/${entry.app}`,location.href);url.searchParams.set('v',manifest.version);
     let timeoutId;const timeout=new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(new Error('app load timeout')),10000)});
     const mod=await Promise.race([import(url.href),timeout]);clearTimeout(timeoutId);
