@@ -1,8 +1,6 @@
 import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
 import {attachForecastTime} from './forecast-time.js?v=20261204.3';
 
-import {colorFor} from './weather-palette.js';
-
 const platform = new URLSearchParams(location.search).get('platform');
 const layout = ['mobile','tablet'].includes(platform) ? platform : 'desktop';
 const desktop = layout === 'desktop';
@@ -48,7 +46,7 @@ function notify(type, message) {
 }
 function connect(root) {
   const map = root.__tpMap;
-  root.weatherPalette = {temp:colorFor,humidity:colorFor,pressure:colorFor,precip:(_,v)=>colorFor('rain',v)};
+  // Keep the V1 renderer's native palette; this adapter owns UI only.
   ui.inert = false;
   const hub = window.WebDeskTyphoonWeatherHub;
   const setHour = attachForecastTime(root,hub);
@@ -108,8 +106,7 @@ function connect(root) {
     ui.querySelectorAll('[data-time]').forEach(b => {
       b.hidden = live(); press(b,Number(b.dataset.time) === hour);
     });
-    // Remove the previous product immediately so its pixels cannot be attributed to the new one.
-    if (root.__v11Overlay) { map.removeLayer(root.__v11Overlay); root.__v11Overlay = null; }
+    // V1 owns overlay replacement and live-product cleanup.
     if (wasLive || live()) {
       root.querySelectorAll('.tp-zoom21-timeline').forEach(el => el.classList.remove('show'));
     }
