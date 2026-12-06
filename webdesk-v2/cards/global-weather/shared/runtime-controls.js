@@ -127,7 +127,7 @@ function connect(root) {
   root.addEventListener('typhoon-weather-layer-ready',event => {
     const {grid,mode:selected} = event.detail;
     if (selected !== modeId() || (grid.forecastHour || 0) !== hour) return;
-    field = grid; root.dataset.fieldOutside = String(!root.__v11Overlay?.getBounds().contains(map.getBounds())); loading = false; lastError = '';
+    field = grid; loading = false; lastError = '';
     root.__tpSharedWeatherGrid = grid;
     root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
     clearTimeout(loadTimer);
@@ -188,11 +188,7 @@ function connect(root) {
   };
   if (root.__tpStormLayer) map.removeLayer(root.__tpStormLayer);
   choose(mode,0);
-  const onMove = () => {
-    const overlay = root.__v11Overlay;
-    if (overlay) root.dataset.fieldOutside = String(!overlay.getBounds().contains(map.getBounds()));
-  };
-  map.on('move',onMove);
+  // V1 owns viewport refresh; the adapter only refreshes its readout.
   map.on('moveend',paint);
   const poll = setInterval(() => { if (!document.hidden) paint(); },500);
   disconnectControls = () => {
@@ -201,7 +197,6 @@ function connect(root) {
     clearTimeout(loadTimer);
     clearInterval(poll);
     frame.oninput = null;
-    map.off('move',onMove);
     map.off('moveend',paint);
     map.off('layeradd',onLayerAdd);
     map.off('layerremove',onLayerRemove);
