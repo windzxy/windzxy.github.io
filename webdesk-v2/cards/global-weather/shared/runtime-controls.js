@@ -44,7 +44,11 @@ $('[data-toggle]').onclick = event => {
 function notify(type, message) {
   if (parent !== window) parent.postMessage({type:'webdesk-weather-v1:' + type,message},location.origin);
 }
+let disconnectControls = null;
 function connect(root) {
+  disconnectControls?.();
+  const lifetime = new AbortController();
+  const signal = lifetime.signal;
   const map = root.__tpMap;
   // Keep the V1 renderer's native palette; this adapter owns UI only.
   ui.inert = false;
@@ -52,6 +56,7 @@ function connect(root) {
   const setHour = attachForecastTime(root,hub);
   const native = selector => root.querySelector(selector);
   let mode = 'temp', hour = 0, generation = 0, playTimer = 0, field = null;
+  let loadTimer = 0;
   let lastError = '', loading = true, visibleTiles = false, lastFrameTime = '';
   const live = () => mode === 'radar' || mode === 'cloud';
   const modeId = () => mode === 'rain' ? 'precip' : mode;
@@ -114,8 +119,9 @@ function connect(root) {
     root.dispatchEvent(new CustomEvent('typhoon-weather-controller-mode',
       {bubbles:true,detail:{mode:modeId(),button:controller}}));
     paint();
-    setTimeout(() => {
-      if (seq === generation && loading) { lastError = '資料暫未取得，可再選此圖層重試'; paint(); }
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => {
+      if (!signal.aborted && seq === generation && loading) { lastError = '資料暫未取得，可再選此圖層重試'; paint(); }
     },18000);
   }
   root.addEventListener('typhoon-weather-layer-ready',event => {
@@ -124,17 +130,33 @@ function connect(root) {
     field = grid; root.dataset.fieldOutside = String(!root.__v11Overlay?.getBounds().contains(map.getBounds())); loading = false; lastError = '';
     root.__tpSharedWeatherGrid = grid;
     root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
+    clearTimeout(loadTimer);
     paint();
-  });
-  map.on('layeradd',({layer}) => {
+  }, {signal});
+  const tileHandlers = new Map();
+  const onLayerAdd = ({layer}) => {
     const pane = layer.options?.pane;
     if (!['tpZoom21RadarPane','tpZoom21SatPane'].includes(pane)) return;
     const product = pane === 'tpZoom21RadarPane' ? 'radar' : 'cloud';
-    layer.on('tileload',() => { if (mode === product) {
-      visibleTiles = true; loading = false; lastError = '';
-    }});
-    layer.on('tileerror',() => { if (mode === product && !visibleTiles) lastError = '影像圖磚暫未取得'; });
-  });
+    if (tileHandlers.has(layer)) return;
+    const loaded = () => { if (mode === product) {
+      visibleTiles = true; loading = false; lastError = ''; clearTimeout(loadTimer);
+    }};
+    const failed = () => { if (mode === product && !visibleTiles) lastError = '影像圖磚暫未取得'; };
+    tileHandlers.set(layer, {loaded, failed});
+    layer.on('tileload',loaded);
+    layer.on('tileerror',failed);
+  };
+  const onLayerRemove = ({layer}) => {
+    const handlers = tileHandlers.get(layer);
+    if (!handlers) return;
+    layer.off('tileload',handlers.loaded);
+    layer.off('tileerror',handlers.failed);
+    tileHandlers.delete(layer);
+  };
+  map.on('layeradd',onLayerAdd);
+  map.on('layerremove',onLayerRemove);
+  map.eachLayer(layer => onLayerAdd({layer}));
   ui.addEventListener('click',event => {
     const b = event.target.closest('button');
     if (!b) return;
@@ -159,19 +181,34 @@ function connect(root) {
       }
       press(b,on);
     }
-  });
+  }, {signal});
   frame.oninput = () => {
     const range = native('[data-zoom21-range]');
     if (live() && range) { range.value = frame.value; range.dispatchEvent(new Event('input',{bubbles:true})); }
   };
   if (root.__tpStormLayer) map.removeLayer(root.__tpStormLayer);
   choose(mode,0);
-  map.on('move',() => {
+  const onMove = () => {
     const overlay = root.__v11Overlay;
     if (overlay) root.dataset.fieldOutside = String(!overlay.getBounds().contains(map.getBounds()));
-  });
+  };
+  map.on('move',onMove);
   map.on('moveend',paint);
-  setInterval(() => { if (!document.hidden) paint(); },500);
+  const poll = setInterval(() => { if (!document.hidden) paint(); },500);
+  disconnectControls = () => {
+    lifetime.abort();
+    stop();
+    clearTimeout(loadTimer);
+    clearInterval(poll);
+    frame.oninput = null;
+    map.off('move',onMove);
+    map.off('moveend',paint);
+    map.off('layeradd',onLayerAdd);
+    map.off('layerremove',onLayerRemove);
+    for (const layer of tileHandlers.keys()) onLayerRemove({layer});
+    disconnectControls = null;
+  };
+  window.addEventListener('pagehide',event => { if (!event.persisted) disconnectControls?.(); }, {signal});
 }
 const deadline = Date.now() + 55000;
 function start() {
