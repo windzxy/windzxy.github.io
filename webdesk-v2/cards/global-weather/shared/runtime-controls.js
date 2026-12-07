@@ -121,7 +121,12 @@ function connect(root) {
     paint();
     clearTimeout(loadTimer);
     loadTimer = setTimeout(() => {
-      if (!signal.aborted && seq === generation && loading) { lastError = '資料暫未取得，可再選此圖層重試'; paint(); }
+      if (!signal.aborted && seq === generation && loading) {
+        loading = false;
+        stop();
+        lastError = '資料暫未取得，可再選此圖層重試';
+        paint();
+      }
     },18000);
   }
   root.addEventListener('typhoon-weather-layer-ready',event => {
