@@ -214,18 +214,15 @@ const deadline = Date.now() + 55000;
 function start() {
   const root = document.querySelector('[data-typhoon-root]');
   const lazy = window.WebDeskGlobalWeatherLazy;
-  // The V1 loader resolves script errors as well as successful loads. Require
-  // a completed resource response for each native module before enabling V2.
-  const missing = lazy?.loaded ? lazy.scripts.filter(path => {
-    const expected = new URL(path, document.baseURI).pathname;
-    return !performance.getEntriesByType('resource').some(entry => {
-      if (new URL(entry.name).pathname !== expected) return false;
-      return entry.responseStatus >= 200 && entry.responseStatus < 400;
-    });
-  }) : [];
-  if (lazy?.loaded && missing.length && typeof PerformanceResourceTiming !== 'undefined' &&
-      'responseStatus' in PerformanceResourceTiming.prototype) {
-    notify('error','原生氣象模組載入未確認：' + missing.join(', '));
+  // The isolated host captures native script error events before lazy activation.
+  // Resource Timing status is optional and may be unavailable for cached scripts.
+  const failures = window.__weatherNativeFailures;
+  if (failures?.size) {
+    notify('error','原生氣象模組載入失敗：' + [...failures].join(', '));
+    return;
+  }
+  if (lazy?.loaded && !(failures instanceof Set)) {
+    notify('error','原生氣象模組載入監聽未初始化');
     return;
   }
   if (lazy?.loaded && root?.__tpMap &&
