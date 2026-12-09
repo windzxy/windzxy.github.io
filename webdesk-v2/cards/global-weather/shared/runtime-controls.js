@@ -57,6 +57,8 @@ function connect(root) {
   const native = selector => root.querySelector(selector);
   let mode = 'temp', hour = 0, generation = 0, playTimer = 0, field = null;
   let loadTimer = 0;
+  let readySent = false;
+  function markReady() { if (!readySent) { readySent = true; notify('ready'); } }
   let lastError = '', loading = true, visibleTiles = false, lastFrameTime = '';
   const live = () => mode === 'radar' || mode === 'cloud';
   const modeId = () => mode === 'rain' ? 'precip' : mode;
@@ -104,9 +106,10 @@ function connect(root) {
     const wasLive = live();
     mode = next;
     hour = live() ? 0 : offset;
-    setHour(hour);
     lastFrameTime = ''; field = null; visibleTiles = false; lastError = ''; loading = true;
     const seq = ++generation;
+    clearTimeout(loadTimer);
+    setHour(hour);
     ui.querySelectorAll('[data-layer]').forEach(b => press(b,b.dataset.layer === mode));
     ui.querySelectorAll('[data-time]').forEach(b => {
       b.hidden = live(); press(b,Number(b.dataset.time) === hour);
@@ -130,9 +133,15 @@ function connect(root) {
     },18000);
   }
   root.addEventListener('typhoon-weather-layer-ready',event => {
-    const {grid,mode:selected} = event.detail;
+    const {grid,mode:selected} = event.detail || {};
+    if (!grid || live()) return;
     if (selected !== modeId() || (grid.forecastHour || 0) !== hour) return;
+    const center = map.getCenter();
+    let value;
+    try { value = hub.sample(grid,center.lat,center.lng,fieldNames[mode]); } catch { return; }
+    if (!Number.isFinite(value)) return;
     field = grid; loading = false; lastError = '';
+    markReady();
     root.__tpSharedWeatherGrid = grid;
     root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
     clearTimeout(loadTimer);
@@ -145,7 +154,7 @@ function connect(root) {
     const product = pane === 'tpZoom21RadarPane' ? 'radar' : 'cloud';
     if (tileHandlers.has(layer)) return;
     const loaded = () => { if (mode === product) {
-      visibleTiles = true; loading = false; lastError = ''; clearTimeout(loadTimer);
+      visibleTiles = true; loading = false; lastError = ''; clearTimeout(loadTimer); markReady();
     }};
     const failed = () => { if (mode === product && !visibleTiles) lastError = '影像圖磚暫未取得'; };
     tileHandlers.set(layer, {loaded, failed});
@@ -228,7 +237,7 @@ function start() {
   if (lazy?.loaded && root?.__tpMap &&
       window.WebDeskTyphoonWeatherHub && window.WebDeskTyphoonZoomMotion &&
       root.querySelector('.tp-weather-p0-global') && root.querySelector('[data-ze-base]')) {
-    try { connect(root); notify('ready'); }
+    try { connect(root); }
     catch (error) { notify('error',error.message); }
   } else if (Date.now() < deadline) setTimeout(start,100);
   else notify('error','氣象核心或 Leaflet 載入逾時');
