@@ -118,15 +118,23 @@ function connect(root) {
     if (wasLive || live()) {
       root.querySelectorAll('.tp-zoom21-timeline').forEach(el => el.classList.remove('show'));
     }
-    const controller = native('.tp-weather-p0-global [data-p0-mode="' + modeId() + '"]');
+    // V1 exposes two live buttons and a six-option forecast select.
+    const controller = live()
+      ? native('.tp-weather-p0-global [data-p0-mode="' + modeId() + '"]')
+      : native('.tp-weather-p0-global [data-p0-select]');
     if (!controller) {
       loading = false;
       lastError = '原生圖層控制未就緒';
       paint();
       return;
     }
-    root.dispatchEvent(new CustomEvent('typhoon-weather-controller-mode',
-      {bubbles:true,detail:{mode:modeId(),button:controller}}));
+    // Use the native remount controller so its active state and all V1
+    // renderer listeners receive exactly the same event as in V1.
+    if (live()) controller.click();
+    else {
+      controller.value = modeId();
+      controller.dispatchEvent(new Event('change',{bubbles:true}));
+    }
     paint();
     clearTimeout(loadTimer);
     loadTimer = setTimeout(() => {
