@@ -118,7 +118,13 @@ function connect(root) {
     if (wasLive || live()) {
       root.querySelectorAll('.tp-zoom21-timeline').forEach(el => el.classList.remove('show'));
     }
-    const controller = native('.tp-weather-p0-global');
+    const controller = native('.tp-weather-p0-global [data-p0-mode="' + modeId() + '"]');
+    if (!controller) {
+      loading = false;
+      lastError = '原生圖層控制未就緒';
+      paint();
+      return;
+    }
     root.dispatchEvent(new CustomEvent('typhoon-weather-controller-mode',
       {bubbles:true,detail:{mode:modeId(),button:controller}}));
     paint();
