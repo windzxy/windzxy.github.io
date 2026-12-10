@@ -46,23 +46,24 @@
 <body>
   <div id="windowLayer" hidden></div>
   <main id="weather"><section id="weather-ui" aria-label="全球天氣控制"></section></main>
-  <script src="Html_tools/typhoon-track-integrity-v1.js"></script>
-  <script src="Html_tools/typhoon-widget.js"></script>
   <script>
     // Capture native script load failures before the V1 lazy loader starts.
     // Its completion event alone does not distinguish load from error.
     window.__weatherNativeFailures = new Set();
     window.addEventListener('error', function(event) {
       const script = event.target;
-      if (script instanceof HTMLScriptElement && script.dataset.weatherLazy) {
-        window.__weatherNativeFailures.add(script.dataset.weatherLazy);
+      if (script instanceof HTMLScriptElement && (script.dataset.weatherLazy || script.getAttribute("src")?.startsWith("Html_tools/"))) {
+        const source = script.dataset.weatherLazy || script.getAttribute("src");
+        window.__weatherNativeFailures.add(source);
         if (parent !== window) parent.postMessage({
           type: 'webdesk-weather-v1:error',
-          message: '原生氣象模組載入失敗：' + script.dataset.weatherLazy
+          message: '原生氣象模組載入失敗：' + source
         }, location.origin);
       }
     }, true);
   </script>
+  <script src="Html_tools/typhoon-track-integrity-v1.js"></script>
+  <script src="Html_tools/typhoon-widget.js"></script>
   <script src="Html_tools/global-weather-lazy-v1.js?v=20261204-host2"></script>
   <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261204.3"></script>
 </body>
