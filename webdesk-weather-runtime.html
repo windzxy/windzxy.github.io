@@ -17,7 +17,6 @@
     #weather #weather-ui [hidden]{display:none!important}
     /* Switch fully decoded frames atomically, including on software compositors. */
     #weather .tp-zoom21-frame-layer{transition:none!important;will-change:auto}
-    #weather [data-field-outside=true] .leaflet-tpWx-pane{visibility:hidden}
     #weather-ui input[type=range]{width:clamp(92px,18vw,230px);accent-color:#66b5ff}
     #weather-ui output{font-variant-numeric:tabular-nums;color:white;font-size:12px;white-space:nowrap}
     #weather-ui [data-readout]{max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis}
@@ -37,9 +36,7 @@
       const root = host.querySelector('[data-typhoon-root]');
       if (!root) return;
       root.setAttribute('data-external-weather-controls', '');
-      const probe = document.createElement('canvas').getContext('webgl2');
-      root.weatherRasterOnly = !probe;
-      probe?.getExtension('WEBGL_lose_context')?.loseContext();
+      // Leave renderer capability and field visibility to the native V1 modules.
     }
   </script>
 </head>
