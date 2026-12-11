@@ -56,7 +56,7 @@ function connect(root) {
   const setHour = attachForecastTime(root,hub);
   const native = selector => root.querySelector(selector);
   let mode = 'temp', hour = 0, generation = 0, playTimer = 0, field = null;
-  let loadTimer = 0;
+  let loadTimer = 0, imageCleanup = () => {};
   let readySent = false;
   function markReady() { if (!readySent) { readySent = true; notify('ready'); } }
   let lastError = '', loading = true, visibleTiles = false, lastFrameTime = '';
@@ -108,6 +108,7 @@ function connect(root) {
     hour = live() ? 0 : offset;
     lastFrameTime = ''; field = null; visibleTiles = false; lastError = ''; loading = true;
     const seq = ++generation;
+    imageCleanup();
     clearTimeout(loadTimer);
     setHour(hour);
     ui.querySelectorAll('[data-layer]').forEach(b => press(b,b.dataset.layer === mode));
@@ -141,7 +142,7 @@ function connect(root) {
       if (!signal.aborted && seq === generation && loading) {
         loading = false;
         stop();
-        lastError = '資料暫未取得，可再選此圖層重試';
+        lastError = '資料或氣象影像尚未就緒，可再選此圖層重試';
         paint();
       }
     },18000);
@@ -154,12 +155,40 @@ function connect(root) {
     let value;
     try { value = hub.sample(grid,center.lat,center.lng,fieldNames[mode]); } catch { return; }
     if (!Number.isFinite(value)) return;
-    field = grid; loading = false; lastError = '';
-    markReady();
-    root.__tpSharedWeatherGrid = grid;
-    root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
-    clearTimeout(loadTimer);
-    paint();
+    const overlay = root.__v11Overlay;
+    const img = overlay?.getElement?.();
+    if (!img || !map.hasLayer(overlay)) return;
+    const seq = generation;
+    imageCleanup();
+    const cleanup = () => {
+      img.removeEventListener('load', loaded);
+      img.removeEventListener('error', failed);
+    };
+    const current = () => !signal.aborted && seq === generation &&
+      !live() && root.__v11Overlay === overlay && map.hasLayer(overlay);
+    function loaded() {
+      if (!current() || !img.complete || !img.naturalWidth || !img.isConnected) return;
+      cleanup();
+      field = grid; loading = false; lastError = '';
+      markReady();
+      root.__tpSharedWeatherGrid = grid;
+      root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
+      clearTimeout(loadTimer);
+      paint();
+    }
+    function failed() {
+      cleanup();
+      if (!current()) return;
+      loading = false; lastError = '氣象場影像載入失敗';
+      clearTimeout(loadTimer);
+      paint();
+    }
+    imageCleanup = cleanup;
+    img.addEventListener('load', loaded);
+    img.addEventListener('error', failed);
+    if (img.complete) {
+      if (img.naturalWidth) loaded(); else failed();
+    }
   }, {signal});
   const tileHandlers = new Map();
   const onLayerAdd = ({layer}) => {
@@ -221,6 +250,7 @@ function connect(root) {
   const poll = setInterval(() => { if (!document.hidden) paint(); },500);
   disconnectControls = () => {
     lifetime.abort();
+    imageCleanup();
     stop();
     clearTimeout(loadTimer);
     clearInterval(poll);
