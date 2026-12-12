@@ -88,9 +88,13 @@ function connect(root) {
       frame.hidden = true;
       $('[data-frame-time]').hidden = true;
       const center = map.getCenter();
-      const value = field && hub.sample(field,center.lat,center.lng,fieldNames[mode]);
-      reading = lastError || (field && Number.isFinite(value)
-        ? Number(value.toFixed(1)) + ' ' + label().unit + ' · ' + timelineLabel(hour) : '讀取預報中…');
+      let value = NaN;
+      if (field) {
+        try { value = hub.sample(field,center.lat,center.lng,fieldNames[mode]); } catch {}
+      }
+      reading = lastError || (field
+        ? (Number.isFinite(value) ? Number(value.toFixed(1)) + ' ' + label().unit : '中心點暫無資料') + ' · ' + timelineLabel(hour)
+        : '讀取預報中…');
     }
     const playing = image ? timeline && native('[data-zoom21-play]')?.textContent === 'Ⅱ' : !!playTimer;
     setText(play,playing ? 'Ⅱ' : '▶');
@@ -151,10 +155,8 @@ function connect(root) {
     const {grid,mode:selected} = event.detail || {};
     if (!grid || live()) return;
     if (selected !== modeId() || (grid.forecastHour || 0) !== hour) return;
-    const center = map.getCenter();
-    let value;
-    try { value = hub.sample(grid,center.lat,center.lng,fieldNames[mode]); } catch { return; }
-    if (!Number.isFinite(value)) return;
+    // The native renderer has already validated the viewport field. A missing
+    // sample at the exact map center must not reject an otherwise valid overlay.
     const overlay = root.__v11Overlay;
     const img = overlay?.getElement?.();
     if (!img || !map.hasLayer(overlay)) return;
