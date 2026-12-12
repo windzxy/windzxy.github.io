@@ -10,7 +10,7 @@
     #weather>[data-typhoon-root]{position:absolute;inset:0}
     #weather [data-typhoon-root]>:not([data-tp-map]){display:none!important}
     #weather [data-typhoon-root]>.tpv4-map{position:absolute;inset:0}
-    #weather:not(.show-storms) .leaflet-overlay-pane svg path.leaflet-interactive{visibility:hidden}
+    /* Storm visibility is owned by the adapter’s native Leaflet layer group, not all vector paths. */
     #weather:not(.show-storms) .tpv4-cyclone-icon{visibility:hidden}
     #weather #weather-ui{position:absolute;inset:0;z-index:2;pointer-events:none;min-height:0;background:transparent}
     #weather #weather-ui button,#weather #weather-ui nav,#weather #weather-ui input{pointer-events:auto}
@@ -62,6 +62,6 @@
   <script src="Html_tools/typhoon-track-integrity-v1.js"></script>
   <script src="Html_tools/typhoon-widget.js"></script>
   <script src="Html_tools/global-weather-lazy-v1.js?v=20261204-host2"></script>
-  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261204.3"></script>
+  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261213.1"></script>
 </body>
 </html>
