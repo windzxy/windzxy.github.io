@@ -195,16 +195,19 @@ function connect(root) {
   const tileHandlers = new Map();
   const onLayerAdd = ({layer}) => {
     const pane = layer.options?.pane;
-    if (!['tpZoom21RadarPane','tpZoom21SatPane'].includes(pane)) return;
-    const product = pane === 'tpZoom21RadarPane' ? 'radar' : 'cloud';
+    const product = ['tpZoom21RadarPane','tpRadarFastPane'].includes(pane) ? 'radar' :
+      ['tpZoom21SatPane','tpSatFastPane'].includes(pane) ? 'cloud' : null;
+    if (!product) return;
     if (tileHandlers.has(layer)) return;
-    const loaded = () => { if (mode === product) {
+    const loaded = () => { if (!signal.aborted && mode === product && map.hasLayer(layer)) {
       visibleTiles = true; loading = false; lastError = ''; clearTimeout(loadTimer); markReady();
     }};
     const failed = () => { if (mode === product && !visibleTiles) lastError = '影像圖磚暫未取得'; };
     tileHandlers.set(layer, {loaded, failed});
     layer.on('tileload',loaded);
     layer.on('tileerror',failed);
+    // A native layer can already contain loaded tiles when the adapter attaches.
+    if (Object.values(layer._tiles || {}).some(tile => tile.el?.complete && tile.el?.naturalWidth && tile.el?.isConnected)) loaded();
   };
   const onLayerRemove = ({layer}) => {
     const handlers = tileHandlers.get(layer);
