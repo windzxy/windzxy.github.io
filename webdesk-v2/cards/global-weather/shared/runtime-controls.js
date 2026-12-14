@@ -166,7 +166,6 @@ function connect(root) {
     if (!record) return;
     const {grid,mode:selected} = record;
     if (selected !== modeId() || (grid.forecastHour || 0) !== hour) return;
-    if (field === grid && !loading) return;
     // The native renderer has already validated the viewport field. A missing
     // sample at the exact map center must not reject an otherwise valid overlay.
     const img = overlay?.getElement?.();
@@ -182,7 +181,9 @@ function connect(root) {
       img.removeEventListener('error', failed);
     };
     const current = () => !signal.aborted && seq === generation &&
-      !live() && root.__v11Overlay === overlay && map.hasLayer(overlay);
+      !live() && root.__v11Overlay === overlay && map.hasLayer(overlay) &&
+      observedImage?.img === img && observedImage.seq === seq &&
+      observedImage.grid === grid && (img.currentSrc || img.src) === src;
     function loaded() {
       if (!current() || !img.complete || !img.naturalWidth || !img.isConnected) return;
       cleanup();
@@ -232,6 +233,14 @@ function connect(root) {
     if (Object.values(layer._tiles || {}).some(tile => tile.el?.complete && tile.el?.naturalWidth && tile.el?.isConnected)) loaded();
   };
   const onLayerRemove = ({layer}) => {
+    if (observedImage?.overlay === layer) {
+      imageCleanup();
+      observedImage = null;
+      if (!live() && root.__v11Overlay === layer) {
+        field = null;
+        loading = true;
+      }
+    }
     const handlers = tileHandlers.get(layer);
     if (!handlers) return;
     layer.off('tileload',handlers.loaded);
