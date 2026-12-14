@@ -56,7 +56,7 @@ function connect(root) {
   const setHour = attachForecastTime(root,hub);
   const native = selector => root.querySelector(selector);
   let mode = 'temp', hour = 0, generation = 0, playTimer = 0, field = null;
-  let loadTimer = 0, imageCleanup = () => {};
+  let loadTimer = 0, imageCleanup = () => {}, observedImage = null;
   let readySent = false;
   const nativeFields = new WeakMap();
   function markReady() { if (!readySent) { readySent = true; notify('ready'); } }
@@ -114,6 +114,7 @@ function connect(root) {
     lastFrameTime = ''; field = null; visibleTiles = false; lastError = ''; loading = true;
     const seq = ++generation;
     imageCleanup();
+    observedImage = null;
     clearTimeout(loadTimer);
     setHour(hour);
     ui.querySelectorAll('[data-layer]').forEach(b => press(b,b.dataset.layer === mode));
@@ -171,7 +172,11 @@ function connect(root) {
     const img = overlay?.getElement?.();
     if (!img || !map.hasLayer(overlay)) return;
     const seq = generation;
+    const src = img.currentSrc || img.src;
+    if (observedImage?.overlay === overlay && observedImage.img === img &&
+        observedImage.grid === grid && observedImage.seq === seq && observedImage.src === src) return;
     imageCleanup();
+    observedImage = {overlay,img,grid,seq,src};
     const cleanup = () => {
       img.removeEventListener('load', loaded);
       img.removeEventListener('error', failed);
@@ -220,7 +225,7 @@ function connect(root) {
       visibleTiles = true; loading = false; lastError = ''; clearTimeout(loadTimer); markReady();
     }};
     const failed = () => { if (mode === product && !visibleTiles) lastError = '影像圖磚暫未取得'; };
-    tileHandlers.set(layer, {loaded, failed});
+    tileHandlers.set(layer, {loaded, failed, product});
     layer.on('tileload',loaded);
     layer.on('tileerror',failed);
     // A native layer can already contain loaded tiles when the adapter attaches.
@@ -232,6 +237,13 @@ function connect(root) {
     layer.off('tileload',handlers.loaded);
     layer.off('tileerror',handlers.failed);
     tileHandlers.delete(layer);
+    if (live() && handlers.product === mode) {
+      visibleTiles = [...tileHandlers].some(([candidate, state]) =>
+        state.product === mode && map.hasLayer(candidate) &&
+        Object.values(candidate._tiles || {}).some(tile =>
+          tile.el?.complete && tile.el?.naturalWidth && tile.el?.isConnected));
+      if (!visibleTiles) loading = true;
+    }
   };
   map.on('layeradd',onLayerAdd);
   map.on('layerremove',onLayerRemove);
