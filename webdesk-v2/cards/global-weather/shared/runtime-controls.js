@@ -58,6 +58,7 @@ function connect(root) {
   let mode = 'temp', hour = 0, generation = 0, playTimer = 0, field = null;
   let loadTimer = 0, imageCleanup = () => {};
   let readySent = false;
+  const nativeFields = new WeakMap();
   function markReady() { if (!readySent) { readySent = true; notify('ready'); } }
   let lastError = '', loading = true, visibleTiles = false, lastFrameTime = '';
   const live = () => mode === 'radar' || mode === 'cloud';
@@ -140,8 +141,14 @@ function connect(root) {
       controller.value = modeId();
       controller.dispatchEvent(new Event('change',{bubbles:true}));
     }
+    syncNativeField();
+    if (live()) map.eachLayer(layer => {
+      onLayerAdd({layer});
+      if (Object.values(layer._tiles || {}).some(tile => tile.el?.complete && tile.el?.naturalWidth && tile.el?.isConnected)) tileHandlers.get(layer)?.loaded();
+    });
     paint();
     clearTimeout(loadTimer);
+    if (!loading) return;
     loadTimer = setTimeout(() => {
       if (!signal.aborted && seq === generation && loading) {
         loading = false;
@@ -151,13 +158,16 @@ function connect(root) {
       }
     },18000);
   }
-  root.addEventListener('typhoon-weather-layer-ready',event => {
-    const {grid,mode:selected} = event.detail || {};
-    if (!grid || live()) return;
+  function syncNativeField() {
+    if (signal.aborted || live()) return;
+    const overlay = root.__v11Overlay;
+    const record = overlay && nativeFields.get(overlay);
+    if (!record) return;
+    const {grid,mode:selected} = record;
     if (selected !== modeId() || (grid.forecastHour || 0) !== hour) return;
+    if (field === grid && !loading) return;
     // The native renderer has already validated the viewport field. A missing
     // sample at the exact map center must not reject an otherwise valid overlay.
-    const overlay = root.__v11Overlay;
     const img = overlay?.getElement?.();
     if (!img || !map.hasLayer(overlay)) return;
     const seq = generation;
@@ -191,6 +201,13 @@ function connect(root) {
     if (img.complete) {
       if (img.naturalWidth) loaded(); else failed();
     }
+  }
+  root.addEventListener('typhoon-weather-layer-ready',event => {
+    const {grid,mode:selected} = event.detail || {};
+    const overlay = root.__v11Overlay;
+    if (!grid || !overlay || !map.hasLayer(overlay)) return;
+    nativeFields.set(overlay,{grid,mode:selected});
+    syncNativeField();
   }, {signal});
   const tileHandlers = new Map();
   const onLayerAdd = ({layer}) => {
@@ -252,7 +269,7 @@ function connect(root) {
   choose(mode,0);
   // V1 owns viewport refresh; the adapter only refreshes its readout.
   map.on('moveend',paint);
-  const poll = setInterval(() => { if (!document.hidden) paint(); },500);
+  const poll = setInterval(() => { if (!document.hidden) { syncNativeField(); paint(); } },500);
   disconnectControls = () => {
     lifetime.abort();
     imageCleanup();
