@@ -6,7 +6,7 @@ export function attachForecastTime(root, hub) {
   const currentState = hub.state;
   hub.state = target => {
     const state = currentState(target);
-    return displayed ? {...state,grid:displayed} : state;
+    return hour && displayed && displayed.pts === state?.grid?.pts ? {...state,grid:displayed} : state;
   };
   const cache = new Map();
   let hour = 0;
@@ -36,7 +36,7 @@ export function attachForecastTime(root, hub) {
   hub.get = async (target, force) => {
     const offset = hour;
     const grid = await current(target, force);
-    if (!offset && !grid.degraded) return grid;
+    if (!offset) return grid;
     // A single centre sample cannot colour an entire viewport. Recover the nine
     // actual locations from hourly data, including when the current API is slow.
     const {rows,provider} = await hourly(grid);
@@ -51,6 +51,11 @@ export function attachForecastTime(root, hub) {
   };
   root.addEventListener('typhoon-shared-weather-update', event => {
     const grid = event.detail.grid;
+    if (!hour) {
+      displayed = null;
+      if (grid.forecastHour) event.stopImmediatePropagation();
+      return;
+    }
     if (grid.degraded || (grid.forecastHour || 0) !== hour) event.stopImmediatePropagation();
     else displayed = grid;
   }, true);
