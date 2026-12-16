@@ -1,5 +1,5 @@
 import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
-import {attachForecastTime} from './forecast-time.js?v=20261204.3';
+import {attachForecastTime} from './forecast-time.js?v=20261216.2';
 
 const platform = new URLSearchParams(location.search).get('platform');
 const layout = ['mobile','tablet'].includes(platform) ? platform : 'desktop';
