@@ -4,10 +4,12 @@ export function attachForecastTime(root, hub) {
   const current = hub.get;
   let displayed = null;
   const currentState = hub.state;
-  hub.state = target => {
+  let disposed = false;
+  const stateAdapter = target => {
     const state = currentState(target);
     return hour && displayed && displayed.pts === state?.grid?.pts ? {...state,grid:displayed} : state;
   };
+  hub.state = stateAdapter;
   const cache = new Map();
   let hour = 0;
   let generation = 0;
@@ -34,7 +36,7 @@ export function attachForecastTime(root, hub) {
     }
     return entry.series;
   }
-  hub.get = async (target, force) => {
+  const getAdapter = async (target, force) => {
     const offset = hour;
     const requestGeneration = generation;
     const grid = await current(target, force);
@@ -59,7 +61,8 @@ export function attachForecastTime(root, hub) {
     });
     return {...grid,data,degraded:false,provider,providerDetail:provider + (offset ? ' · +' + offset + 'h' : ' 3×3'),forecastHour:offset};
   };
-  root.addEventListener('typhoon-shared-weather-update', event => {
+  hub.get = getAdapter;
+  const onUpdate = event => {
     const grid = event.detail.grid;
     if (!hour) {
       displayed = null;
@@ -68,6 +71,16 @@ export function attachForecastTime(root, hub) {
     }
     if (grid.degraded || (grid.forecastHour || 0) !== hour) event.stopImmediatePropagation();
     else displayed = grid;
-  }, true);
-  return value => { if (hour !== value) generation++; hour = value; displayed = null; };
+  };
+  root.addEventListener('typhoon-shared-weather-update', onUpdate, true);
+  const setHour = value => { if (disposed) return; if (hour !== value) generation++; hour = value; displayed = null; };
+  setHour.dispose = () => {
+    if (disposed) return;
+    disposed = true; generation++; hour = 0; displayed = null;
+    cache.clear();
+    root.removeEventListener('typhoon-shared-weather-update', onUpdate, true);
+    if (hub.get === getAdapter) hub.get = current;
+    if (hub.state === stateAdapter) hub.state = currentState;
+  };
+  return setHour;
 }
