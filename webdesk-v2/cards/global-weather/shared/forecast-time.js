@@ -10,6 +10,7 @@ export function attachForecastTime(root, hub) {
   };
   const cache = new Map();
   let hour = 0;
+  let generation = 0;
   async function hourly(grid) {
     const coords = axis => grid.pts.map(p => p[axis].toFixed(3)).join(',');
     const query = new URLSearchParams({latitude:coords('lat'), longitude:coords('lon'),
@@ -35,11 +36,20 @@ export function attachForecastTime(root, hub) {
   }
   hub.get = async (target, force) => {
     const offset = hour;
+    const requestGeneration = generation;
     const grid = await current(target, force);
-    if (!offset) return grid;
+    if (!offset || requestGeneration !== generation) return grid;
     // A single centre sample cannot colour an entire viewport. Recover the nine
     // actual locations from hourly data, including when the current API is slow.
-    const {rows,provider} = await hourly(grid);
+    let forecast;
+    try {
+      forecast = await hourly(grid);
+    } catch (error) {
+      if (requestGeneration !== generation) return grid;
+      throw error;
+    }
+    if (requestGeneration !== generation) return grid;
+    const {rows,provider} = forecast;
     const targetTime = Math.round(Date.now()/3600000 + offset)*3600000;
     const stamp = new Date(targetTime).toISOString().slice(0,16);
     const data = rows.map(row => {
@@ -59,5 +69,5 @@ export function attachForecastTime(root, hub) {
     if (grid.degraded || (grid.forecastHour || 0) !== hour) event.stopImmediatePropagation();
     else displayed = grid;
   }, true);
-  return value => { hour = value; displayed = null; };
+  return value => { if (hour !== value) generation++; hour = value; displayed = null; };
 }
