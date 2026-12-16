@@ -14,6 +14,8 @@ export async function mount(context) {
   const url = new URL('../../../../webdesk-weather-runtime.html', import.meta.url);
   url.searchParams.set('platform', platform);
   url.searchParams.set('v', context.manifest.version);
+  // Version the isolated host independently of the card manifest.
+  url.searchParams.set('runtime', '20261216.1');
   let runtime, disposed = false, generation = 0;
   const destroy = () => {
     disposed = true;
