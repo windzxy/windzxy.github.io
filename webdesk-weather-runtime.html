@@ -36,6 +36,15 @@
       const root = host.querySelector('[data-typhoon-root]');
       if (!root) return;
       root.setAttribute('data-external-weather-controls', '');
+      // Capture native field identity before the lazy modules or controls start.
+      root.__webdeskNativeFields = new WeakMap();
+      root.addEventListener('typhoon-weather-layer-ready', event => {
+        const {grid, mode} = event.detail || {};
+        const overlay = root.__v11Overlay;
+        if (grid && overlay && root.__tpMap?.hasLayer(overlay)) {
+          root.__webdeskNativeFields.set(overlay, {grid, mode});
+        }
+      });
       // Leave renderer capability and field visibility to the native V1 modules.
     }
   </script>
