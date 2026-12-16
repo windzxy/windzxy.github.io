@@ -58,7 +58,7 @@ function connect(root) {
   let mode = 'temp', hour = 0, generation = 0, playTimer = 0, field = null;
   let loadTimer = 0, imageCleanup = () => {}, observedImage = null;
   let readySent = false;
-  const nativeFields = new WeakMap();
+  const nativeFields = root.__webdeskNativeFields || new WeakMap();
   function markReady() { if (!readySent) { readySent = true; notify('ready'); } }
   let lastError = '', loading = true, visibleTiles = false, lastFrameTime = '';
   const live = () => mode === 'radar' || mode === 'cloud';
