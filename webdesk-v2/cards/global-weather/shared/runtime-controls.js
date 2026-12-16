@@ -1,5 +1,5 @@
 import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
-import {attachForecastTime} from './forecast-time.js?v=20261216.2';
+import {attachForecastTime} from './forecast-time.js?v=20261217.1';
 
 const platform = new URLSearchParams(location.search).get('platform');
 const layout = ['mobile','tablet'].includes(platform) ? platform : 'desktop';
@@ -293,6 +293,7 @@ function connect(root) {
   const poll = setInterval(() => { if (!document.hidden) { syncNativeField(); paint(); } },500);
   disconnectControls = () => {
     lifetime.abort();
+    setHour.dispose();
     imageCleanup();
     stop();
     clearTimeout(loadTimer);
