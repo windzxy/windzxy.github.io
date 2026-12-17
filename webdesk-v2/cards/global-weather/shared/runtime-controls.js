@@ -1,5 +1,5 @@
 import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
-import {attachForecastTime} from './forecast-time.js?v=20261217.1';
+import {attachForecastTime} from './forecast-time.js?v=20261218.1';
 
 const platform = new URLSearchParams(location.search).get('platform');
 const layout = ['mobile','tablet'].includes(platform) ? platform : 'desktop';
@@ -189,8 +189,11 @@ function connect(root) {
       cleanup();
       field = grid; loading = false; lastError = '';
       markReady();
-      root.__tpSharedWeatherGrid = grid;
-      root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
+      // Live grids and their events belong exclusively to the V1 broker.
+      if (hour) {
+        root.__tpSharedWeatherGrid = grid;
+        root.dispatchEvent(new CustomEvent('typhoon-shared-weather-update',{detail:{grid}}));
+      }
       clearTimeout(loadTimer);
       paint();
     }
