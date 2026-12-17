@@ -9,7 +9,6 @@ export function attachForecastTime(root, hub) {
     const state = currentState(target);
     return hour && displayed && displayed.pts === state?.grid?.pts ? {...state,grid:displayed} : state;
   };
-  hub.state = stateAdapter;
   const cache = new Map();
   let hour = 0;
   let generation = 0;
@@ -40,7 +39,7 @@ export function attachForecastTime(root, hub) {
     const offset = hour;
     const requestGeneration = generation;
     const grid = await current(target, force);
-    if (!offset || requestGeneration !== generation) return grid;
+    if (!offset || disposed || target !== root || requestGeneration !== generation) return grid;
     // A single centre sample cannot colour an entire viewport. Recover the nine
     // actual locations from hourly data, including when the current API is slow.
     let forecast;
@@ -61,7 +60,6 @@ export function attachForecastTime(root, hub) {
     });
     return {...grid,data,degraded:false,provider,providerDetail:provider + (offset ? ' · +' + offset + 'h' : ' 3×3'),forecastHour:offset};
   };
-  hub.get = getAdapter;
   const onUpdate = event => {
     const grid = event.detail.grid;
     if (!hour) {
@@ -73,7 +71,19 @@ export function attachForecastTime(root, hub) {
     else displayed = grid;
   };
   root.addEventListener('typhoon-shared-weather-update', onUpdate, true);
-  const setHour = value => { if (disposed) return; if (hour !== value) generation++; hour = value; displayed = null; };
+  const setHour = value => {
+    if (disposed) return;
+    if (hour !== value) generation++;
+    hour = value;
+    displayed = null;
+    if (hour) {
+      hub.get = getAdapter;
+      hub.state = stateAdapter;
+    } else {
+      if (hub.get === getAdapter) hub.get = current;
+      if (hub.state === stateAdapter) hub.state = currentState;
+    }
+  };
   setHour.dispose = () => {
     if (disposed) return;
     disposed = true; generation++; hour = 0; displayed = null;
