@@ -1,6 +1,6 @@
 import {loadRegistry, registryIndex} from '../core/registry.js';
 import {createPlatformResolver} from '../core/platform.js?v=20261204-shell1';
-import {mountCard, unmountCard, bindCardRecovery} from '../core/card-host.js?v=20261204-shell2';
+import {mountCard, unmountCard, bindCardRecovery} from '../core/card-host.js?v=20261228-shell3';
 import {openApp as openHostedApp, closeApp as closeHostedApp} from '../core/app-host.js?v=20261204-shell2';
 import {loadShellState, saveShellState} from '../core/storage.js?v=20261204-shell1';
 import {loadWorkspaces, getActiveWorkspace, updateActiveWorkspace, createWorkspace,
@@ -120,6 +120,10 @@ function createHost(item, card) {
   bindGestures(shell,item);
   return shell;
 }
+// Preview I/O must never block the structural queue, dock, other tools or workspace switches.
+function mountPreview(host, card, platform) {
+  return mountCard(host,card,platform).catch(error => console.error('[WebDesk V2 preview]',card?.id,error));
+}
 // Serialize structural updates, preserving every unaffected card and open application.
 function renderDesktop() {
   renderQueue = renderQueue.catch(error => console.error(error)).then(async () => {
@@ -132,7 +136,6 @@ function renderDesktop() {
         shell.remove();
       }
     }
-    const mounts = [];
     for (const item of state.cards) {
       let shell = desktop.querySelector(`[data-id="${CSS.escape(item.id)}"]`);
       if (shell) { if (!shell.dataset.detailOpen) applyGeometry(shell,item); continue; }
@@ -140,9 +143,8 @@ function renderDesktop() {
       shell = createHost(item,card);
       shell.dataset.platform = platform;
       desktop.append(shell);
-      mounts.push(mountCard(shell.querySelector('[data-card-mount]'),card,platform));
+      void mountPreview(shell.querySelector('[data-card-mount]'),card,platform);
     }
-    await Promise.allSettled(mounts);
     updateDesktopHeight();
     persist();
     renderDock();
@@ -270,24 +272,33 @@ function bindGestures(shell,item) {
 }
 async function openApp(id,shell) {
   await renderQueue;
-  const card=state.index.get(id);
-  if(!card?.entry?.[state.platform.name]?.app||card.interaction?.mode==='card-only'||!shell?.isConnected||shell.dataset.detailOpen)return;
+  const card=state.index.get(id), platform=state.platform.name;
+  if(!card?.entry?.[platform]?.app||card.interaction?.mode==='card-only'||!shell?.isConnected||shell.dataset.detailOpen)return;
   shell.dataset.detailOpen='1';
   await unmountCard(shell.querySelector('[data-card-mount]'));
+  // A workspace or platform change can retire this shell while preview cleanup runs.
+  if(!shell.isConnected||shell.dataset.platform!==platform||state.platform.name!==platform||!state.cards.some(item=>item.id===id))return;
   shell.removeAttribute('data-size-tier');
   if(freeform()) {
     const width=Math.min(card.maxSize?.[state.platform.name]?.w||980,desktop.clientWidth-120);
     Object.assign(shell.style,{left:Math.max(EDGE,(desktop.clientWidth-width)/2)+'px',top:Math.max(EDGE,scrollY+24)+'px',width:width+'px',height:Math.min(card.maxSize?.[state.platform.name]?.h||760,Math.max(360,innerHeight-140))+'px',zIndex:'70'});
   }
-  await openHostedApp(shell,card,state.platform.name,{inline:true,onClose:async()=>{
+  await openHostedApp(shell,card,platform,{inline:true,onClose:()=>{
+    const item=state.cards.find(item=>item.id===id);
+    if(!shell.isConnected||shell.dataset.platform!==platform||state.platform.name!==platform||!item)return;
     shell.classList.remove('wd-card-detail','wd-card-detail-mobile');delete shell.dataset.detailOpen;
     document.body.classList.toggle('wd-app-open',!!desktop.querySelector('[data-detail-open]'));
-    applyGeometry(shell,state.cards.find(item=>item.id===id));
+    applyGeometry(shell,item);
     shell.style.zIndex='';
-    const fresh=createHost(state.cards.find(item=>item.id===id),card);
-    shell.replaceChildren(...fresh.childNodes);bindGestures(shell,state.cards.find(item=>item.id===id));
-    await mountCard(shell.querySelector('[data-card-mount]'),card,state.platform.name);
-    shell.querySelector('[data-card-mount] button')?.focus({preventScroll:true});
+    const fresh=createHost(item,card);
+    shell.replaceChildren(...fresh.childNodes);bindGestures(shell,item);
+    const preview=shell.querySelector('[data-card-mount]');
+    shell.tabIndex=-1;shell.focus({preventScroll:true});
+    void mountPreview(preview,card,platform).then(()=>{
+      // Restore preview focus only if the user has not moved elsewhere while waiting.
+      if(preview.isConnected&&!shell.dataset.detailOpen&&document.activeElement===shell)
+        preview.querySelector('button,[role=button][tabindex]')?.focus({preventScroll:true});
+    });
   }});
 }
 document.addEventListener('webdesk:open-app',event=>openApp(event.detail?.id,event.target.closest('.wd-card')));
