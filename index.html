@@ -7,7 +7,7 @@
   <meta name="description" content="WebDesk 網頁端桌面。">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20260728-fullapps1">
   <link rel="apple-touch-icon" href="assets/favicon.svg?v=20260728-fullapps1">
-  <link rel="stylesheet" href="styles/main.css?v=20260730-imageworkbench9">
+  <link rel="stylesheet" href="styles/main.css?v=20261228-v1-drawer-viewport">
   <link rel="preload" as="image" href="backgrounds/2026-07-28-01-web.webp?v=20260728-folderbg1">
 </head>
 <body class="desktop-home">
@@ -1381,7 +1381,23 @@ function renderAll(){renderWorkspaces();renderShelf();renderDesktop();renderCloc
 window.renderAll=renderAll;
 document.addEventListener("click",event=>{const dock=event.target.closest("[data-dock]");if(dock)openDrawer(dock.dataset.dock);const bg=event.target.closest("[data-random-bg]");if(bg)randomBackground();});
 document.querySelectorAll("[data-dock]").forEach(btn=>btn.onclick=()=>openDrawer(btn.dataset.dock));
-$("closeDrawer").onclick=()=>$("desktopDrawer").classList.remove("is-open");
+function closeDrawerPanel(){
+  const drawer=$("desktopDrawer");
+  if(!drawer.classList.contains("is-open"))return;
+  if(drawer.contains(document.activeElement)){
+    const controls=[document.querySelector(".webdesk-mobile-fab"),document.querySelector(".desktop-dock [data-dock].is-active"),document.querySelector(".desktop-dock [data-dock]")];
+    const target=controls.find(el=>el&&el.getClientRects().length&&getComputedStyle(el).visibility==="visible");
+    if(target)target.focus({preventScroll:true});
+    else document.activeElement.blur();
+  }
+  drawer.classList.remove("is-open");
+  document.querySelectorAll("[data-dock].is-active").forEach(btn=>btn.classList.remove("is-active"));
+  document.body.scrollLeft=0;
+}
+$("closeDrawer").onclick=closeDrawerPanel;
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&$("desktopDrawer").classList.contains("is-open"))closeDrawerPanel();
+});
 $("createWorkspace").onclick=createWorkspace;
 const customButton=$("addCustomCard");
 if(customButton)customButton.onclick=addCustomCard;
