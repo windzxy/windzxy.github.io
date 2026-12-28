@@ -21,17 +21,23 @@ function errorSurface(host,manifest,error){
 
 export async function mountCard(host,manifest,platform){
   if(!host)return;
-  await unmountCard(host);
   const entry=manifest?.entry?.[platform];
   if(!entry?.card)throw new Error(`${manifest?.id||'card'} missing ${platform} card entry`);
+  // Claim the next record before awaiting the previous cleanup. An abort or
+  // concurrent re-mount then always sees the current generation.
+  const previous=unmountCard(host);
   const sdk=createCardSDK({manifest,platform,host});
   const abort=new AbortController();
   const record={sdk,abort,cleanup:null,manifest,platform};
   mounted.set(host,record);
   host._manifest=manifest;
   host.dataset.cardId=manifest.id;host.dataset.platform=platform;host.setAttribute('aria-busy','true');
+  const current=()=>mounted.get(host)===record&&!abort.signal.aborted;
   try{
+    await previous;
+    if(!current())return;
     if(entry.cardStyle)await ensureStyle(`./cards/${manifest.id}/${entry.cardStyle}?v=${encodeURIComponent(manifest.version)}`);
+    if(!current())return;
     const url=new URL(`./cards/${manifest.id}/${entry.card}`,location.href);
     url.searchParams.set('v',manifest.version);
     let timeoutId;
@@ -40,13 +46,13 @@ export async function mountCard(host,manifest,platform){
       new Promise((_,reject)=>timeoutId=setTimeout(()=>reject(new Error('card load timeout')),8000))
     ]);
     clearTimeout(timeoutId);
-    if(abort.signal.aborted)return;
+    if(!current())return;
     host.innerHTML='';
     const cleanup=await mod.mount?.({host,sdk,manifest,platform,signal:abort.signal});
-    if(abort.signal.aborted){await cleanup?.();return}
+    if(!current()){if(typeof cleanup==='function')await cleanup();return}
     record.cleanup=typeof cleanup==='function'?cleanup:null;
   }catch(error){
-    if(!abort.signal.aborted){console.error('[WebDesk V2 card]',manifest.id,error);errorSurface(host,manifest,error)}
+    if(current()){console.error('[WebDesk V2 card]',manifest.id,error);errorSurface(host,manifest,error)}
   }finally{if(mounted.get(host)===record)host.removeAttribute('aria-busy')}
 }
 
@@ -55,9 +61,11 @@ export async function unmountCard(host){
   const rec=mounted.get(host);if(!rec)return;
   mounted.delete(host);
   rec.abort.abort();
+  // Clear this generation synchronously, never after an asynchronous cleanup
+  // that might otherwise erase a successor's newly mounted content.
+  host.replaceChildren();host.removeAttribute('aria-busy');
   try{await rec.cleanup?.()}catch(error){console.warn('[WebDesk V2 cleanup]',error)}
   try{rec.sdk.destroy()}catch{}
-  host.replaceChildren();
 }
 
 export async function remountCard(host,manifest,platform){return mountCard(host,manifest,platform)}
