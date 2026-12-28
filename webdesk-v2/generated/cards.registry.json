@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T21:02:59.696Z",
+  "generatedAt": "2026-12-28T01:54:51.961Z",
   "cards": [
     {
       "id": "weather",
@@ -154,7 +154,7 @@
     },
     {
       "id": "global-weather",
-      "version": "0.6.2",
+      "version": "0.6.3",
       "schemaVersion": 1,
       "name": {
         "zh-CN": "全球天气",

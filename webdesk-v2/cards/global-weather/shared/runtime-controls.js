@@ -290,6 +290,9 @@ function connect(root) {
     if (live() && range) { range.value = frame.value; range.dispatchEvent(new Event('input',{bubbles:true})); }
   };
   if (root.__tpStormLayer) map.removeLayer(root.__tpStormLayer);
+  // The parent now knows native controls and map listeners are available,
+  // but must still await markReady() after a decoded current weather image.
+  notify('core-ready');
   choose(mode,0);
   // V1 owns viewport refresh; the adapter only refreshes its readout.
   map.on('moveend',paint);

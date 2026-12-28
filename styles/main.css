@@ -228,7 +228,13 @@ html[lang=en] .workspace-home .dashboard-tile h3{min-height:44px;white-space:nor
 .desktop-dock button,.desktop-dock a{width:42px;height:42px;display:grid;place-items:center;border:0;border-radius:13px;background:transparent;color:inherit;text-decoration:none;font-size:18px;font-weight:650;box-shadow:none;cursor:pointer}
 .desktop-dock button:hover,.desktop-dock a:hover,.desktop-dock button.is-active{background:#ff8a00;color:#fff}
 .desktop-drawer{position:absolute;right:72px;top:14px;bottom:60px;width:min(380px,calc(100vw - 104px));padding:14px;border:1px solid rgba(217,220,225,.92);border-radius:20px;background:rgba(255,255,255,.84);backdrop-filter:blur(28px);box-shadow:0 24px 70px rgba(13,19,33,.16);transform:translateX(calc(100% + 96px));transition:transform .22s ease;z-index:18;overflow:auto}
-.desktop-drawer.is-open{transform:translateX(0)}
+/* A closed drawer must not extend the unbounded desktop's scroll area. */
+.desktop-home .desktop-drawer:not(.is-open){transform:none!important;visibility:hidden;opacity:0;pointer-events:none}
+.desktop-drawer.is-open{transform:translateX(0);visibility:visible;opacity:1}
+@media(prefers-reduced-motion:no-preference){
+  .desktop-home .desktop-drawer.is-open{animation:webdesk-drawer-enter .18s ease-out}
+  @keyframes webdesk-drawer-enter{from{opacity:0}to{opacity:1}}
+}
 :root[data-theme=dark] .desktop-drawer{background:rgba(19,24,34,.86);border-color:rgba(255,255,255,.1)}
 .drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
 .drawer-head p{margin:0 0 4px;color:#ff8a00;font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
