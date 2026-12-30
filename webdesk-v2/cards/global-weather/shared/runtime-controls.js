@@ -1,5 +1,6 @@
 import {layers, TIMELINE_HOURS, timelineLabel} from './global-weather-service.js';
 import {attachForecastTime} from './forecast-time.js?v=20261218.1';
+import {hkoStatusView} from './hko-status.mjs?v=20261230.1';
 
 const platform = new URLSearchParams(location.search).get('platform');
 const layout = ['mobile','tablet'].includes(platform) ? platform : 'desktop';
@@ -19,7 +20,7 @@ const timeBar = `<nav class="${cls('time-dock','timeline')}" aria-label="時間�
   <input data-frame type="range" min="0" max="0" value="0" hidden aria-label="實況影像時間">
   <output data-frame-time hidden></output></nav>`;
 const bases = `<nav class="${cls('base-dock','bases')}">${buttons('base',Object.entries(baseLabels))}
-  <button type="button" data-storm aria-pressed="false">颱風</button></nav>`;
+  <button type="button" data-storm aria-pressed="false" aria-describedby="gw-hko-status">颱風</button></nav>`;
 ui.inert = true;
 ui.className = 'gw-app gw-' + layout + '-app';
 ui.innerHTML = `<button type="button" class="${cls('top-glass','title')}" data-toggle aria-expanded="false">
@@ -28,6 +29,7 @@ ui.innerHTML = `<button type="button" class="${cls('top-glass','title')}" data-t
     <nav class="${cls('layer-dock','layers')}" aria-label="氣象圖層">${buttons('layer',layers.map(l => [l.id,l.label]))}</nav>
     ${desktop ? bases : timeBar + '<div class="gw-' + layout + (layout === 'tablet' ? '-bottom' : '-sheet') + '">' + bases + '<small data-source></small></div>'}
   </div>${desktop ? timeBar + '<small class="gw-source" data-source></small>' : ''}
+  <div id="gw-hko-status" data-hko-status role="status" aria-live="polite" aria-atomic="true" hidden><strong></strong><small></small></div>
   <div class="${cls('readout','readout')}" data-readout role="status">正在啟動氣象地圖…</div>`;
 const $ = selector => ui.querySelector(selector);
 const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
@@ -66,6 +68,26 @@ function connect(root) {
   const label = () => layers.find(l => l.id === mode);
   const frame = $('[data-frame]');
   const play = $('[data-play]');
+  const stormButton = $('[data-storm]');
+  const hkoStatus = $('[data-hko-status]');
+  const weatherHost = document.querySelector('#weather');
+  let stormRequested = false;
+  // Native data may arrive after the map/core is ready. Synchronize layer
+  // visibility in both directions without an additional request or paint fetch.
+  function paintStormStatus() {
+    const group = root.__tpStormLayer;
+    if (group && map.hasLayer(group) !== stormRequested) {
+      if (stormRequested) group.addTo(map); else map.removeLayer(group);
+    }
+    if (hkoStatus.hidden === stormRequested) hkoStatus.hidden = !stormRequested;
+    if (!stormRequested) return;
+    let lang = document.documentElement.lang;
+    try { lang = localStorage.getItem('windzxy-lang') || lang; } catch {}
+    const view = hkoStatusView(root.__tpData, lang);
+    if (hkoStatus.dataset.state !== view.state) hkoStatus.dataset.state = view.state;
+    setText(hkoStatus.querySelector('strong'), view.label);
+    setText(hkoStatus.querySelector('small'), view.detail);
+  }
   const fieldNames = {temp:'temperature_2m',rain:'precipitation',humidity:'relative_humidity_2m',
     wind:'wind_speed_10m',gust:'wind_gusts_10m',pressure:'pressure_msl'};
   function paint() {
@@ -105,6 +127,7 @@ function connect(root) {
     const provider = image ? (mode === 'radar' ? 'RainViewer' : 'JMA Himawari') : field?.providerDetail || '';
     setText($('[data-source]'),[provider,root.dataset.ofmProvider || 'Leaflet'].filter(Boolean).join(' · '));
     ui.querySelectorAll('[data-base]').forEach(b => press(b,b.dataset.base === root.dataset.zeBaseMode));
+    paintStormStatus();
   }
   function stop() { clearInterval(playTimer); playTimer = 0; }
   function choose(next, offset) {
@@ -278,18 +301,19 @@ function connect(root) {
       paint();
     }
     else if (b.hasAttribute('data-storm')) {
-      const on = document.querySelector('#weather').classList.toggle('show-storms');
-      if (root.__tpStormLayer) {
-        if (on) root.__tpStormLayer.addTo(map); else map.removeLayer(root.__tpStormLayer);
-      }
-      press(b,on);
+      stormRequested = !stormRequested;
+      weatherHost.classList.toggle('show-storms', stormRequested);
+      press(stormButton, stormRequested);
+      paintStormStatus();
     }
   }, {signal});
   frame.oninput = () => {
     const range = native('[data-zoom21-range]');
     if (live() && range) { range.value = frame.value; range.dispatchEvent(new Event('input',{bubbles:true})); }
   };
-  if (root.__tpStormLayer) map.removeLayer(root.__tpStormLayer);
+  weatherHost.classList.remove('show-storms');
+  press(stormButton, false);
+  paintStormStatus();
   // The parent now knows native controls and map listeners are available,
   // but must still await markReady() after a decoded current weather image.
   notify('core-ready');

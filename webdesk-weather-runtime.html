@@ -19,6 +19,22 @@
     #weather .tp-zoom21-frame-layer{transition:none!important;will-change:auto}
     #weather-ui input[type=range]{width:clamp(92px,18vw,230px);accent-color:#66b5ff}
     #weather-ui output{font-variant-numeric:tabular-nums;color:white;font-size:12px;white-space:nowrap}
+    /* HKO status is separate from forecast/radar readiness. Keep it visible
+       while the storm overlay is requested, even with controls collapsed. */
+    #weather-ui [data-hko-status]{position:absolute;z-index:6;right:16px;top:52px;max-width:calc(100% - 32px);width:max-content;box-sizing:border-box;padding:8px 12px;border:1px solid rgba(255,255,255,.2);border-radius:13px;background:rgba(18,24,31,.85);color:#fff;box-shadow:0 6px 16px #0003;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+    #weather-ui [data-hko-status] strong,#weather-ui [data-hko-status] small{display:block}
+    #weather-ui [data-hko-status] small{font-size:10px;color:#d1d5db}
+    #weather-ui [data-hko-status] small:empty{display:none}
+    #weather-ui [data-hko-status][data-state^="verified"] strong{color:#a7f3d0}
+    #weather-ui [data-hko-status][data-state="stale"] strong,#weather-ui [data-hko-status][data-state="degraded"] strong{color:#fde68a}
+    #weather-ui.gw-desktop-app:has([data-controls]:not([hidden])) [data-hko-status]{max-width:min(270px,calc(100% - 376px))}
+    #weather-ui.gw-tablet-app [data-hko-status]{top:64px;left:14px;right:auto;max-width:calc(100% - 28px)}
+    #weather-ui.gw-tablet-app:has([data-controls]:not([hidden])) [data-hko-status]{top:153px}
+    #weather-ui.gw-mobile-app [data-hko-status]{top:calc(max(10px,env(safe-area-inset-top)) + 52px);left:10px;right:auto;max-width:calc(100% - 20px)}
+    #weather-ui.gw-mobile-app:has([data-controls]:not([hidden])) [data-hko-status]{top:calc(max(10px,env(safe-area-inset-top)) + 148px)}
+    @media(max-width:600px){
+      #weather-ui.gw-desktop-app:has([data-controls]:not([hidden])) [data-hko-status]{top:245px;left:16px;right:auto;max-width:calc(100% - 32px)}
+    }
     #weather-ui [data-readout]{max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis}
     #weather-ui:has([data-controls]:not([hidden])) .gw-mobile-readout{bottom:88px}
   </style>
@@ -71,6 +87,6 @@
   <script src="Html_tools/typhoon-track-integrity-v1.js"></script>
   <script src="Html_tools/typhoon-widget.js"></script>
   <script src="Html_tools/global-weather-lazy-v1.js?v=20261204-host2"></script>
-  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261228.1"></script>
+  <script type="module" src="webdesk-v2/cards/global-weather/shared/runtime-controls.js?v=20261230.1"></script>
 </body>
 </html>
