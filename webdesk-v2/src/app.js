@@ -15,7 +15,7 @@ const workspaceList = document.querySelector('#workspaceList');
 const workspaceForm = document.querySelector('#workspaceForm');
 const workspaceName = document.querySelector('#workspaceName');
 const resolver = createPlatformResolver();
-const state = {cards: [], registry: null, index: new Map(), platform: resolver.get(), workspaces: null};
+const state = {cards: [], registry: null, index: new Map(), platform: resolver.get(), workspaces: null, layout: new Map()};
 const EDGE = 24, GAP = 18, MINI_HEIGHT = 76;
 let renderQueue = Promise.resolve();
 let openDrawer = null, drawerTrigger = null, editWorkspace = null, toastTimer;
@@ -58,38 +58,40 @@ function rectFor(item) {
 function overlaps(a, b) {
   return a.x < b.x + b.w + GAP && a.x + a.w + GAP > b.x && a.y < b.y + b.h + GAP && a.y + a.h + GAP > b.y;
 }
-function collides(rect, id, cards = state.cards) {
-  return cards.some(item => item.id !== id && overlaps(rect, rectFor(item)));
+function collides(rect, id, layout = state.layout) {
+  return [...layout].some(([otherId, other]) => otherId !== id && overlaps(rect, other));
 }
-function openPosition(item, cards) {
-  const rect = rectFor(item), usable = desktop.clientWidth - EDGE - 72;
+function openPosition(rect, id, settled) {
+  const usable = desktop.clientWidth - EDGE - 72;
   const xs = [EDGE], ys = [EDGE];
-  for (const other of cards) {
-    const r = rectFor(other);
+  for (const r of settled.values()) {
     xs.push(r.x + r.w + GAP);
     ys.push(r.y + r.h + GAP);
   }
   xs.sort((a,b) => a-b);
   ys.sort((a,b) => a-b);
   for (const y of ys) for (const x of xs) {
-    if (x + rect.w <= usable && !collides({...rect, x, y}, item.id, cards)) return {x,y};
+    if (x + rect.w <= usable && !collides({...rect, x, y}, id, settled)) return {x,y};
   }
-  return {x:EDGE, y:Math.max(EDGE, ...cards.map(other => {const r=rectFor(other); return r.y+r.h+GAP;}))};
+  return {x:EDGE, y:Math.max(EDGE, ...[...settled.values()].map(r => r.y+r.h+GAP))};
 }
-function normalizeLayout(arrange = false) {
-  if (!freeform()) return;
-  const settled = [];
-  for (const item of state.cards) {
+// Viewport adaptation is a projection, not an edit to the saved workspace.
+function projectLayout(arrange = false, cards = state.cards) {
+  const settled = new Map();
+  for (const item of cards) {
     const r = rectFor(item);
-    if (arrange || r.x < EDGE || r.x+r.w > desktop.clientWidth-72 || collides(r,item.id,settled)) {
-      Object.assign(r, openPosition(item,settled));
+    if (freeform() && (arrange || r.x < EDGE || r.x+r.w > desktop.clientWidth-72 || collides(r,item.id,settled))) {
+      Object.assign(r, openPosition(r,item.id,settled));
     }
-    Object.assign(item,r);
-    settled.push(item);
+    settled.set(item.id,r);
   }
+  return settled;
+}
+function displayRect(item) {
+  return state.layout.get(item.id) || rectFor(item);
 }
 function applyGeometry(shell, item) {
-  const card = state.index.get(item.id), r = rectFor(item);
+  const card = state.index.get(item.id), r = displayRect(item);
   if (freeform()) Object.assign(shell.style, {left:r.x+'px', top:r.y+'px', width:r.w+'px', height:r.h+'px'});
   else shell.removeAttribute('style');
   shell.dataset.userSized = '1';
@@ -102,7 +104,7 @@ function applyGeometry(shell, item) {
   shell.dataset.sizeTier = tier;
 }
 function updateDesktopHeight() {
-  const bottom = Math.max(0, ...state.cards.map(item => {const r=rectFor(item); return r.y+r.h;}));
+  const bottom = Math.max(0, ...state.cards.map(item => {const r=displayRect(item); return r.y+r.h;}));
   desktop.style.minHeight = freeform() ? Math.max(innerHeight-58,bottom+120)+'px' : '';
 }
 function createHost(item, card) {
@@ -117,7 +119,7 @@ function createHost(item, card) {
     <button class="wd-card-resize" data-resize-card aria-label="調整 ${escapeHTML(title(card))} 大小，使用方向鍵"></button>`;
   shell.querySelector('[data-card-mount]')._manifest = card;
   applyGeometry(shell,item);
-  bindGestures(shell,item);
+  bindGestures(shell,item.id);
   return shell;
 }
 // Preview I/O must never block the structural queue, dock, other tools or workspace switches.
@@ -125,10 +127,10 @@ function mountPreview(host, card, platform) {
   return mountCard(host,card,platform).catch(error => console.error('[WebDesk V2 preview]',card?.id,error));
 }
 // Serialize structural updates, preserving every unaffected card and open application.
-function renderDesktop() {
+function renderDesktop(saveChanges = false) {
   renderQueue = renderQueue.catch(error => console.error(error)).then(async () => {
     const platform = state.platform.name;
-    normalizeLayout();
+    state.layout = projectLayout();
     for (const shell of desktop.querySelectorAll('.wd-card')) {
       if (!state.cards.some(item => item.id === shell.dataset.id) || shell.dataset.platform !== platform) {
         await closeHostedApp(shell,{notify:false});
@@ -146,7 +148,7 @@ function renderDesktop() {
       void mountPreview(shell.querySelector('[data-card-mount]'),card,platform);
     }
     updateDesktopHeight();
-    persist();
+    if (saveChanges) persist();
     renderDock();
     if (!state.cards.length) {
       const empty = document.createElement('button');
@@ -172,8 +174,10 @@ function renderDock() {
 async function addCard(id) {
   if (!state.cards.some(item => item.id===id)) {
     const card=state.index.get(id);
-    state.cards.push({id,...initialSize(card),userSized:false});
-    await renderDesktop();
+    const item={id,...initialSize(card),userSized:false};
+    state.cards.push(item);
+    if (freeform()) Object.assign(item,projectLayout().get(id));
+    await renderDesktop(true);
     notify(`已加入${title(card)}`);
   }
   const shell=desktop.querySelector(`[data-id="${CSS.escape(id)}"]`);
@@ -212,7 +216,7 @@ function renderWorkspaces() {
       state.cards=getActiveWorkspace(state.workspaces).cards;
       // A workspace switch owns new card instances even when the IDs match.
       for(const shell of desktop.querySelectorAll('.wd-card')) shell.dataset.platform='';
-      await renderDesktop();setDrawer(null);notify(`已切換至${workspace.name}`);
+      await renderDesktop(true);setDrawer(null);notify(`已切換至${workspace.name}`);
     };
     const rename=document.createElement('button');rename.textContent='重新命名';rename.className='wd-ios-button';
     rename.onclick=()=>showWorkspaceForm(workspace);
@@ -221,7 +225,7 @@ function renderWorkspaces() {
       await renderQueue;persist();state.workspaces=duplicateWorkspace(state.workspaces,workspace.id);
       state.cards=getActiveWorkspace(state.workspaces).cards;
       for(const shell of desktop.querySelectorAll('.wd-card')) shell.dataset.platform='';
-      await renderDesktop();renderWorkspaces();
+      await renderDesktop(true);renderWorkspaces();
     };
     row.append(select,rename,copy);workspaceList.append(row);
   }
@@ -236,37 +240,62 @@ workspaceForm.onsubmit=async event=>{
   if(editWorkspace)state.workspaces=renameWorkspace(state.workspaces,editWorkspace,name);
   else {
     state.workspaces=createWorkspace(state.workspaces,name);state.cards=[];
-    await renderDesktop();
+    await renderDesktop(true);
   }
   workspaceForm.hidden=true;renderWorkspaces();
 };
-function bindGestures(shell,item) {
+function bindGestures(shell,id) {
+  const workspaceId = state.workspaces.activeId;
+  const currentItem = () => shell.isConnected && !shell.dataset.detailOpen &&
+    shell.dataset.platform === state.platform.name && workspaceId === state.workspaces.activeId
+    ? state.cards.find(item=>item.id===id) : null;
   for(const handle of shell.querySelectorAll('.wd-card-head,[data-drag-card],[data-resize-card]')) {
     const resize=handle.hasAttribute('data-resize-card');
-    const change=(dx,dy,base)=>{
-      const bounds=boundsFor(state.index.get(item.id));
+    const change=(dx,dy,base,layout)=>{
+      const item=currentItem();
+      if(!item||!freeform()||state.layout!==layout)return false;
+      const bounds=boundsFor(state.index.get(id));
       const candidate=resize?{...base,w:clamp(base.w+dx,Math.min(bounds.min.w,base.w),Math.min(bounds.max.w,desktop.clientWidth-base.x-72)),h:clamp(base.h+dy,bounds.min.h,bounds.max.h)}:
         {...base,x:clamp(base.x+dx,EDGE,Math.max(EDGE,desktop.clientWidth-base.w-72)),y:Math.max(EDGE,base.y+dy)};
-      if(collides(candidate,item.id))return;
-      Object.assign(item,candidate);if(resize)item.userSized=true;
+      if(collides(candidate,id,layout))return false;
+      layout.set(id,candidate);
       applyGeometry(shell,item);updateDesktopHeight();
+      return true;
+    };
+    const commit=(base,layout)=>{
+      const item=currentItem(), next=layout.get(id);
+      if(!item||state.layout!==layout||!next)return;
+      // Save only the explicitly edited card and dimensions, never a responsive
+      // width/height or a relocated neighbour merely because it was displayed.
+      const keys=resize?['w','h']:['x','y'];
+      if(!keys.some(key=>next[key]!==base[key]))return;
+      for(const key of keys)if(!resize||next[key]!==base[key])item[key]=next[key];
+      if(resize)item.userSized=true;
+      persist();
+      void renderDesktop();
     };
     handle.onpointerdown=event=>{
-      if(!freeform()||event.button!==0||(!resize&&event.target.closest('[data-remove]')))return;
-      event.preventDefault();const base=rectFor(item),x=event.clientX,y=event.clientY;
+      const item=currentItem();
+      if(!item||!freeform()||event.button!==0||(!resize&&event.target.closest('[data-remove]')))return;
+      event.preventDefault();const layout=state.layout,base=displayRect(item),x=event.clientX,y=event.clientY,width=desktop.clientWidth;
       handle.setPointerCapture(event.pointerId);shell.classList.add('is-moving');
-      const move=e=>change(e.clientX-x,e.clientY-y,base);
-      const finish=()=>{
+      const move=e=>{if(desktop.clientWidth===width)change(e.clientX-x,e.clientY-y,base,layout);};
+      const finish=e=>{
         shell.classList.remove('is-moving');handle.removeEventListener('pointermove',move);
         handle.removeEventListener('pointerup',finish);handle.removeEventListener('pointercancel',finish);
-        handle.removeEventListener('lostpointercapture',finish);persist();
+        handle.removeEventListener('lostpointercapture',finish);
+        if(e.type==='pointercancel'||desktop.clientWidth!==width){if(state.layout===layout)void renderDesktop();return;}
+        commit(base,layout);
       };
       handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',finish);
       handle.addEventListener('pointercancel',finish);handle.addEventListener('lostpointercapture',finish);
     };
     handle.onkeydown=event=>{
       const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
-      if(!delta||!freeform())return;event.preventDefault();change(...delta,rectFor(item));persist();
+      const item=currentItem();
+      if(!item||!delta||!freeform())return;event.preventDefault();
+      const base=displayRect(item),layout=state.layout;
+      if(change(...delta,base,layout))commit(base,layout);
     };
   }
 }
@@ -291,7 +320,7 @@ async function openApp(id,shell) {
     applyGeometry(shell,item);
     shell.style.zIndex='';
     const fresh=createHost(item,card);
-    shell.replaceChildren(...fresh.childNodes);bindGestures(shell,item);
+    shell.replaceChildren(...fresh.childNodes);bindGestures(shell,item.id);
     const preview=shell.querySelector('[data-card-mount]');
     shell.tabIndex=-1;shell.focus({preventScroll:true});
     void mountPreview(preview,card,platform).then(()=>{
@@ -316,12 +345,17 @@ document.addEventListener('click',async event=>{
   if(action==='library')setDrawer('drawer',button);
   if(action==='workspace')setDrawer('workspaceDrawer',button);
   if(action==='close-drawer'||action==='close-workspace'||button===backdrop)setDrawer(null);
-  if(action==='arrange'){await renderQueue;normalizeLayout(true);await renderDesktop();notify('已整理卡片位置');}
+  if(action==='arrange'&&freeform()){
+    await renderQueue;
+    const arranged=projectLayout(true);
+    for(const item of state.cards){const {x,y}=arranged.get(item.id);Object.assign(item,{x,y});}
+    await renderDesktop(true);notify('已整理卡片位置');
+  }
   if(button.hasAttribute('data-add')){setDrawer(null);await addCard(button.dataset.add);}
   if(button.hasAttribute('data-quick-add'))await addCard(button.dataset.quickAdd);
   if(button.hasAttribute('data-remove')) {
     const shell=button.closest('.wd-card');state.cards=state.cards.filter(item=>item.id!==shell.dataset.id);
-    await renderDesktop();renderLibrary();notify('已移除卡片，可從功能中心重新加入');
+    await renderDesktop(true);renderLibrary();notify('已移除卡片，可從功能中心重新加入');
   }
   if(button.dataset.workspaceAction==='create')showWorkspaceForm();
   if(button.dataset.workspaceAction==='cancel')workspaceForm.hidden=true;
@@ -362,7 +396,7 @@ async function boot() {
     }
     state.workspaces=pruneWorkspaceCards(state.workspaces,state.index);
     state.cards=getActiveWorkspace(state.workspaces).cards;
-    renderLibrary();await renderDesktop();
+    renderLibrary();await renderDesktop(true);
   } catch(error) {
     console.error('[WebDesk V2]',error);notify('桌面載入失敗，請重新整理頁面');
   }
