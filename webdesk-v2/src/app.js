@@ -18,6 +18,8 @@ const resolver = createPlatformResolver();
 const state = {cards: [], registry: null, index: new Map(), platform: resolver.get(), workspaces: null, layout: new Map()};
 const EDGE = 24, GAP = 18, MINI_HEIGHT = 76;
 let renderQueue = Promise.resolve();
+// A freeform workspace has one gesture owner until release or cancellation.
+let cancelGesture = null;
 let openDrawer = null, drawerTrigger = null, editWorkspace = null, toastTimer;
 
 function title(card) { return card?.name?.['zh-HK'] || card?.name?.['zh-CN'] || card?.id || '卡片'; }
@@ -128,7 +130,9 @@ function mountPreview(host, card, platform) {
 }
 // Serialize structural updates, preserving every unaffected card and open application.
 function renderDesktop(saveChanges = false) {
+  cancelGesture?.();
   renderQueue = renderQueue.catch(error => console.error(error)).then(async () => {
+    cancelGesture?.();
     const platform = state.platform.name;
     state.layout = projectLayout();
     for (const shell of desktop.querySelectorAll('.wd-card')) {
@@ -186,6 +190,7 @@ async function addCard(id) {
   renderLibrary();
 }
 function setDrawer(id, trigger = null) {
+  if(id)cancelGesture?.();
   if (openDrawer) {
     const previous=document.getElementById(openDrawer);
     previous.classList.remove('open'); previous.inert=true; previous.setAttribute('aria-hidden','true');
@@ -277,16 +282,29 @@ function bindGestures(shell,id) {
     handle.onpointerdown=event=>{
       const item=currentItem();
       if(!item||!freeform()||event.button!==0||(!resize&&event.target.closest('[data-remove]')))return;
-      event.preventDefault();const layout=state.layout,base=displayRect(item),x=event.clientX,y=event.clientY,width=desktop.clientWidth;
-      handle.setPointerCapture(event.pointerId);shell.classList.add('is-moving');
-      const move=e=>{if(desktop.clientWidth===width)change(e.clientX-x,e.clientY-y,base,layout);};
-      const finish=e=>{
+      event.preventDefault();
+      if(cancelGesture)return;
+      const layout=state.layout,base=displayRect(item),x=event.clientX,y=event.clientY,width=desktop.clientWidth;
+      const pointerId=event.pointerId;
+      try{handle.setPointerCapture(pointerId);}catch{return;}
+      shell.classList.add('is-moving');
+      const valid=()=>currentItem()&&state.layout===layout&&desktop.clientWidth===width&&freeform();
+      const move=e=>{if(e.pointerId===pointerId&&valid())change(e.clientX-x,e.clientY-y,base,layout);};
+      const end=save=>{
+        if(cancelGesture!==cancel)return;
+        cancelGesture=null;
         shell.classList.remove('is-moving');handle.removeEventListener('pointermove',move);
         handle.removeEventListener('pointerup',finish);handle.removeEventListener('pointercancel',finish);
         handle.removeEventListener('lostpointercapture',finish);
-        if(e.type==='pointercancel'||desktop.clientWidth!==width){if(state.layout===layout)void renderDesktop();return;}
-        commit(base,layout);
+        if(handle.hasPointerCapture(pointerId))handle.releasePointerCapture(pointerId);
+        if(save&&valid()){commit(base,layout);return;}
+        // Cancellation restores only the owner's transient projection, never storage.
+        const current=currentItem();
+        if(current&&state.layout===layout){layout.set(id,base);applyGeometry(shell,current);updateDesktopHeight();}
       };
+      const cancel=()=>end(false);
+      const finish=e=>{if(e.pointerId===pointerId)end(e.type==='pointerup');};
+      cancelGesture=cancel;
       handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',finish);
       handle.addEventListener('pointercancel',finish);handle.addEventListener('lostpointercapture',finish);
     };
@@ -294,6 +312,7 @@ function bindGestures(shell,id) {
       const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
       const item=currentItem();
       if(!item||!delta||!freeform())return;event.preventDefault();
+      if(cancelGesture)return;
       const base=displayRect(item),layout=state.layout;
       if(change(...delta,base,layout))commit(base,layout);
     };
@@ -303,6 +322,7 @@ async function openApp(id,shell) {
   await renderQueue;
   const card=state.index.get(id), platform=state.platform.name;
   if(!card?.entry?.[platform]?.app||card.interaction?.mode==='card-only'||!shell?.isConnected||shell.dataset.detailOpen)return;
+  cancelGesture?.();
   shell.dataset.detailOpen='1';
   await unmountCard(shell.querySelector('[data-card-mount]'));
   // A workspace or platform change can retire this shell while preview cleanup runs.
@@ -378,7 +398,10 @@ search.addEventListener('input',renderLibrary);
 bindCardRecovery(document,()=>state.platform.name);
 resolver.subscribe(next=>{state.platform=next;renderDesktop();});
 let resizeFrame;
+addEventListener('blur',()=>cancelGesture?.());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelGesture?.();});
 addEventListener('resize',()=>{
+  cancelGesture?.();
   cancelAnimationFrame(resizeFrame);
   resizeFrame=requestAnimationFrame(()=>{if(state.registry)renderDesktop();});
 },{passive:true});
